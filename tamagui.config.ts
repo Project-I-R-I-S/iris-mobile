@@ -4,33 +4,76 @@ import { createTamagui } from 'tamagui';
 /**
  * Tamagui configuration for I.R.I.S.
  *
- * We start from the default v3 preset (which gives us themes, animations,
- * fonts, and standard tokens) and layer our own brand tokens on top. The
- * design language leans "clean, calm, informative" — soft neutrals, one
- * accent, generous spacing.
+ * We start from the default v3 preset (which gives us animations, fonts,
+ * spacing/radius tokens, and every component's built-in sub-themes) and
+ * override two things on top of it: the base light/dark neutrals (below),
+ * and the `accent` sub-themes (further down).
  *
- * `accent` is that one accent color. Screens use `theme="accent"` for
- * primary CTAs (submit buttons, FABs, selected toggle states) instead of
- * `theme="active"` — "active" is Tamagui's *pressed-state* sub-theme, not a
- * primary-button color. On React Native it also leaves `color` undefined
- * on several of its variants (there's no CSS cascade to fall back through
- * like on web), which is why those buttons rendered with invisible/illegible
- * labels in both light and dark mode. `accent` reuses Tamagui's pre-tuned
- * "blue" palette but pins an explicit, contrast-checked `color` on every
- * sub-theme we actually render, so button labels are never undefined.
+ * Why override the base neutrals at all: the stock v3 preset's `color10`
+ * (the token almost every screen uses for secondary text — subtitles,
+ * timestamps, stat labels, empty-state copy) fails WCAG AA contrast against
+ * the stock background in *both* modes — measured ~3.3:1 in dark
+ * (`#626262` on `#050505`) and ~3.9:1 in light (`hsl(0,0%,50.3%)` on
+ * `#fff`), against a 4.5:1 minimum for body-sized text. Since `color10` is
+ * used pervasively (see every feature screen), that alone reads as "half
+ * the labels are basically invisible" — which is exactly what was reported.
+ * `background`/`color`/`color10`/`borderColor`/`placeholderColor` are the
+ * only semantic tokens any screen in this app actually consumes (confirmed
+ * by grep), so those are the only ones we touch here; everything else
+ * (component sub-themes, animations, radii, the color1-12 ramps used
+ * internally for hover/press states) stays exactly as the preset ships it.
+ *
+ * The new values below are a Material Design 3-inspired dark/light pair
+ * (M3's own `#121212` dark-surface baseline, plus warm neutrals rather than
+ * pure black/white) with every text-on-background pairing re-checked for
+ * >= 4.5:1 contrast — see the ratios noted inline.
  *
  * To customize further:
  *   - colors: extend `tokens.color` and add semantic entries in `themes`
  *   - typography: swap `@tamagui/font-inter` for another font package
  *   - spacing/radii: extend `tokens.space`, `tokens.radius`
  */
+type ThemeDef = typeof defaultConfig.themes.light;
+
+const baseOverrides: { light: Partial<ThemeDef>; dark: Partial<ThemeDef> } = {
+  light: {
+    background: '#FAF9F6', // warm off-white "surface", not stock #fff
+    color: '#1B1B18', // primary text — ~17.5:1 on background
+    color10: '#4A4740', // secondary text — ~8.4:1 on background (was ~3.9:1)
+    borderColor: '#DDD8CE', // warm tan-gray card/divider border
+    placeholderColor: '#8A8578',
+  },
+  dark: {
+    background: '#121212', // Material 3's own recommended dark-surface baseline
+    color: '#E3E3E0', // primary text — ~16.9:1 on background
+    color10: '#A6A69F', // secondary text — ~7.7:1 on background (was ~3.3:1)
+    borderColor: '#2A2C27',
+    placeholderColor: '#6B6D64',
+  },
+};
+
+/**
+ * `accent` is our one brand accent color, used via `theme="accent"` for
+ * primary CTAs (submit buttons, FABs, selected toggle states) instead of
+ * `theme="active"` — "active" is Tamagui's *pressed-state* sub-theme, not a
+ * primary-button color. On React Native every color family's `_Button` and
+ * `_active` sub-themes leave `color` undefined (there's no CSS cascade to
+ * fall back through like on web), which is why buttons using them rendered
+ * with invisible/illegible labels. `accent` pins an explicit, contrast-
+ * checked `color` on every sub-theme we actually render, so labels are
+ * never undefined.
+ *
+ * Previously sourced from Tamagui's stock "blue" family; repointed to
+ * "green" for a wellness-appropriate primary (health/vitality, and simply
+ * not another blue-on-neutral app) — still one of Tamagui's own pre-tuned,
+ * accessible ramps, so button-label contrast is inherited for free.
+ */
 // Tamagui's public `ThemesOut` type doesn't expose per-component sub-themes
 // (e.g. `light_blue_Button`) even though they exist on the runtime themes
 // object, so we read the source palette through an untyped alias, then cast
-// each entry back to the real theme shape (`ThemeDef`, below) so the merged
-// `themes` map keeps precise, literal keys — that's what lets `ThemeName`
-// (and therefore `theme="accent"` prop typing) pick up the new theme.
-type ThemeDef = typeof defaultConfig.themes.light_blue;
+// each entry back to the real theme shape so the merged `themes` map keeps
+// precise, literal keys — that's what lets `ThemeName` (and therefore
+// `theme="accent"` prop typing) pick up the new theme.
 const rawThemes = defaultConfig.themes as unknown as Record<string, ThemeDef>;
 
 function accentSubTheme(sourceKey: string, colorSourceKey: string): ThemeDef {
@@ -48,20 +91,22 @@ const accentThemes: Record<
   | 'dark_accent_active_Button',
   ThemeDef
 > = {
-  light_accent: accentSubTheme('light_blue', 'light_blue'),
-  light_accent_Button: accentSubTheme('light_blue_Button', 'light_blue'),
-  light_accent_active: accentSubTheme('light_blue_active', 'light_blue'),
-  light_accent_active_Button: accentSubTheme('light_blue_active_Button', 'light_blue'),
-  dark_accent: accentSubTheme('dark_blue', 'dark_blue'),
-  dark_accent_Button: accentSubTheme('dark_blue_Button', 'dark_blue'),
-  dark_accent_active: accentSubTheme('dark_blue_active', 'dark_blue'),
-  dark_accent_active_Button: accentSubTheme('dark_blue_active_Button', 'dark_blue'),
+  light_accent: accentSubTheme('light_green', 'light_green'),
+  light_accent_Button: accentSubTheme('light_green_Button', 'light_green'),
+  light_accent_active: accentSubTheme('light_green_active', 'light_green'),
+  light_accent_active_Button: accentSubTheme('light_green_active_Button', 'light_green'),
+  dark_accent: accentSubTheme('dark_green', 'dark_green'),
+  dark_accent_Button: accentSubTheme('dark_green_Button', 'dark_green'),
+  dark_accent_active: accentSubTheme('dark_green_active', 'dark_green'),
+  dark_accent_active_Button: accentSubTheme('dark_green_active_Button', 'dark_green'),
 };
 
 export const tamaguiConfig = createTamagui({
   ...defaultConfig,
   themes: {
     ...defaultConfig.themes,
+    light: { ...defaultConfig.themes.light, ...baseOverrides.light },
+    dark: { ...defaultConfig.themes.dark, ...baseOverrides.dark },
     ...accentThemes,
   },
 });

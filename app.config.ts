@@ -3,6 +3,7 @@ import { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'I.R.I.S',
   slug: 'iris-mobile',
+  owner: 'kumarmayanks-team',
   version: '0.1.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
@@ -35,6 +36,9 @@ const config: ExpoConfig = {
     googleClientIdIos: process.env.GOOGLE_CLIENT_ID_IOS ?? '',
     googleClientIdAndroid: process.env.GOOGLE_CLIENT_ID_ANDROID ?? '',
     googleClientIdWeb: process.env.GOOGLE_CLIENT_ID_WEB ?? '',
+    eas: {
+      projectId: 'bfb59d07-0f2d-49dc-81bf-c1763153201f',
+    },
   },
   scheme: 'iris',
 };

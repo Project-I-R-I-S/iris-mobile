@@ -28,7 +28,7 @@ export interface FoodEntryPayload {
   mealType: MealType;
   servingSize: number;
   servingUnit: string;
-  calories: number;
+  calories?: number;
   proteinG?: number;
   carbsG?: number;
   fatG?: number;
@@ -39,4 +39,25 @@ export interface FoodEntryPayload {
   fluidMl?: number;
   notes?: string;
   consumedAt: ISODateTime;
+}
+
+// A food/drink match from GET /api/v1/nutrition/food-search, used to
+// prepopulate AddFoodScreen's nutrition fields when the user picks a search
+// result instead of typing calories/macros by hand. Mirrors the backend's
+// FoodSearchResult record — macros are nullable since USDA doesn't report
+// every nutrient for every food.
+export interface FoodSearchResult {
+  sourceId: string;
+  name: string;
+  brand: string | null;
+  baseServingSize: number;
+  baseServingUnit: string;
+  calories: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  fiberG: number | null;
+  sugarG: number | null;
+  sodiumMg: number | null;
+  caffeineMg: number | null;
 }

@@ -8,6 +8,7 @@ import { FoodEntryPayload } from './types';
 export const nutritionKeys = {
   all: ['nutrition'] as const,
   day: (date: ISODate, timezone: string) => [...nutritionKeys.all, 'day', date, timezone] as const,
+  search: (query: string) => [...nutritionKeys.all, 'search', query.trim().toLowerCase()] as const,
 };
 
 export function useDailyFoodEntries(date: ISODate, timezone: string) {
@@ -39,5 +40,16 @@ export function useDeleteFoodEntry() {
   return useMutation({
     mutationFn: (id: UUID) => nutritionApi.remove(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: nutritionKeys.all }),
+  });
+}
+
+// Debouncing happens in the screen (plain useEffect/setTimeout on the typed
+// query before it's passed in here) — this hook stays a thin, pure wrapper
+// like the others, only firing once `query` is non-trivial.
+export function useFoodSearch(query: string) {
+  return useQuery({
+    queryKey: nutritionKeys.search(query),
+    queryFn: () => nutritionApi.searchFoods(query),
+    enabled: query.trim().length >= 2,
   });
 }
