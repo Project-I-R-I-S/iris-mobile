@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Plus, Utensils } from '@tamagui/lucide-icons';
+import { BookOpen, Plus, Utensils } from '@tamagui/lucide-icons';
 import { Button, Separator, Spinner, Text, XStack, YStack } from 'tamagui';
 
 import { useAuth } from '@/auth/AuthContext';
@@ -47,6 +47,11 @@ export function NutritionListScreen() {
   return (
     <Screen
       title="Food"
+      headerRight={
+        <Button size="$3" chromeless icon={BookOpen} onPress={() => navigation.navigate('MyFoods')}>
+          My foods
+        </Button>
+      }
       toolbar={<DateSwitcher />}
       refreshing={isRefetching}
       onRefresh={refetch}

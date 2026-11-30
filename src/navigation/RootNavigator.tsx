@@ -5,6 +5,8 @@ import { Button, Spinner, YStack } from 'tamagui';
 import { useAuth } from '@/auth/AuthContext';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { AddFoodScreen } from '@/features/nutrition/screens/AddFoodScreen';
+import { MyFoodsScreen } from '@/features/nutrition/screens/MyFoodsScreen';
+import { RecipeBuilderScreen } from '@/features/nutrition/screens/RecipeBuilderScreen';
 import { SettingsScreen } from '@/features/settings/screens/SettingsScreen';
 import { AddSleepScreen } from '@/features/sleep/screens/AddSleepScreen';
 import { AddWeightScreen } from '@/features/weight/screens/AddWeightScreen';
@@ -65,7 +67,9 @@ export function RootNavigator() {
           <Stack.Screen name="AddFood" component={AddFoodScreen} options={{ title: 'Log food' }} />
           <Stack.Screen name="AddWeight" component={AddWeightScreen} options={{ title: 'Log weight' }} />
           <Stack.Screen name="AddSleep" component={AddSleepScreen} options={{ title: 'Log sleep' }} />
+          <Stack.Screen name="RecipeBuilder" component={RecipeBuilderScreen} options={{ title: 'New recipe' }} />
         </Stack.Group>
+        <Stack.Screen name="MyFoods" component={MyFoodsScreen} options={{ headerShown: true, title: 'My foods', headerShadowVisible: false }} />
         <Stack.Screen
           name="Settings"
           component={SettingsScreen}

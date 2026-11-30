@@ -186,6 +186,15 @@ export function SettingsScreen() {
           {update.isPending ? 'Saving…' : 'Save'}
         </Button>
 
+        <SectionHeader title="Food data" />
+        <Card gap="$2">
+          <Paragraph size="$2" color="$color10">
+            Food search combines your own foods with the Indian Nutrient Databank (INDB), Open Food Facts (open data under
+            the ODbL, openfoodfacts.org) and USDA FoodData Central. Values are estimates; home cooking varies, so save
+            your own recipes for the most accurate tracking.
+          </Paragraph>
+        </Card>
+
         <Button size="$4" chromeless icon={LogOut} onPress={onSignOut} marginTop="$4">
           <Text color="$red10">Sign out</Text>
         </Button>

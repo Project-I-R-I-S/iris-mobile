@@ -26,6 +26,8 @@ export type RootStackParamList = {
   AddWeight: { entry?: WeightEntry } | undefined;
   AddSleep: { entry?: SleepEntry } | undefined;
   Settings: undefined;
+  MyFoods: undefined;
+  RecipeBuilder: undefined;
 };
 
 declare global {
