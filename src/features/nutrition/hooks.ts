@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { ISODate, UUID } from '@/api/types';
 
@@ -11,6 +11,13 @@ export const nutritionKeys = {
   search: (query: string) => [...nutritionKeys.all, 'search', query.trim().toLowerCase()] as const,
 };
 
+// Drinks carry fluidMl, which the API folds into the daily hydration total,
+// so any food write must refresh hydration too.
+function invalidateAfterWrite(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: nutritionKeys.all });
+  qc.invalidateQueries({ queryKey: ['hydration'] });
+}
+
 export function useDailyFoodEntries(date: ISODate, timezone: string) {
   return useQuery({
     queryKey: nutritionKeys.day(date, timezone),
@@ -22,7 +29,7 @@ export function useCreateFoodEntry() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload: FoodEntryPayload) => nutritionApi.create(payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: nutritionKeys.all }),
+    onSuccess: () => invalidateAfterWrite(qc),
   });
 }
 
@@ -31,7 +38,7 @@ export function useUpdateFoodEntry() {
   return useMutation({
     mutationFn: ({ id, payload }: { id: UUID; payload: FoodEntryPayload }) =>
       nutritionApi.update(id, payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: nutritionKeys.all }),
+    onSuccess: () => invalidateAfterWrite(qc),
   });
 }
 
@@ -39,7 +46,7 @@ export function useDeleteFoodEntry() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: UUID) => nutritionApi.remove(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: nutritionKeys.all }),
+    onSuccess: () => invalidateAfterWrite(qc),
   });
 }
 

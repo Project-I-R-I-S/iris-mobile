@@ -33,27 +33,40 @@ apiClient.interceptors.request.use(async (config) => {
 });
 
 // -------- Response: refresh on 401 (single flight) --------
-let refreshInFlight: Promise<string | null> | null = null;
 
-async function refreshAccessToken(): Promise<string | null> {
+/**
+ * `rejected`: the server refused the refresh token, so the session is over.
+ * `unreachable`: no HTTP response (offline, server asleep). Keep the tokens;
+ * the user is still signed in and the next request can try again.
+ */
+type RefreshResult = { kind: 'ok'; accessToken: string } | { kind: 'rejected' } | { kind: 'unreachable' };
+
+let refreshInFlight: Promise<RefreshResult> | null = null;
+
+async function refreshAccessToken(): Promise<RefreshResult> {
   const refreshToken = await tokenStorage.getRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) return { kind: 'rejected' };
 
   try {
     // Bare axios call so we skip our own interceptors.
     const res = await axios.post(
       `${API_BASE_URL}/api/v1/auth/refresh`,
       { refreshToken },
-      { headers: { 'Content-Type': 'application/json' } },
+      { headers: { 'Content-Type': 'application/json' }, timeout: 15000 },
     );
     const { accessToken, refreshToken: newRefresh } = res.data;
     await tokenStorage.setTokens(accessToken, newRefresh);
-    return accessToken;
-  } catch {
-    await tokenStorage.clear();
-    return null;
+    return { kind: 'ok', accessToken };
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response && err.response.status < 500 && err.response.status !== 429) {
+      await tokenStorage.clear();
+      return { kind: 'rejected' };
+    }
+    return { kind: 'unreachable' };
   }
 }
+
+const AUTH_ENDPOINTS = ['/auth/refresh', '/auth/login', '/auth/signup', '/auth/google'];
 
 apiClient.interceptors.response.use(
   (res) => res,
@@ -63,29 +76,30 @@ apiClient.interceptors.response.use(
     if (!original || error.response?.status !== 401 || original._retried) {
       return Promise.reject(error);
     }
-
-    // Avoid a refresh loop if the refresh endpoint itself 401s.
-    if (
-      original.url?.includes('/auth/refresh') ||
-      original.url?.includes('/auth/login') ||
-      original.url?.includes('/auth/signup')
-    ) {
+    // A 401 from an auth endpoint means bad credentials, not an expired session.
+    if (AUTH_ENDPOINTS.some((path) => original.url?.includes(path))) {
       return Promise.reject(error);
     }
 
     original._retried = true;
 
-    refreshInFlight = refreshInFlight ?? refreshAccessToken();
-    const newAccess = await refreshInFlight;
-    refreshInFlight = null;
+    if (!refreshInFlight) {
+      refreshInFlight = refreshAccessToken().finally(() => {
+        refreshInFlight = null;
+      });
+    }
+    const result = await refreshInFlight;
 
-    if (!newAccess) {
+    if (result.kind === 'rejected') {
       onAuthFailure?.();
+      return Promise.reject(error);
+    }
+    if (result.kind === 'unreachable') {
       return Promise.reject(error);
     }
 
     if (original.headers) {
-      (original.headers as Record<string, string>).Authorization = `Bearer ${newAccess}`;
+      (original.headers as Record<string, string>).Authorization = `Bearer ${result.accessToken}`;
     }
     return apiClient(original);
   },

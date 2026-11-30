@@ -13,9 +13,10 @@ export const weightApi = {
     return data;
   },
 
-  async latest(): Promise<WeightEntry> {
-    const { data } = await apiClient.get<WeightEntry>(`${BASE}/latest`);
-    return data;
+  /** The API answers 204 No Content when nothing has been logged; normalised to null. */
+  async latest(): Promise<WeightEntry | null> {
+    const res = await apiClient.get<WeightEntry | ''>(`${BASE}/latest`);
+    return res.status === 204 || !res.data ? null : res.data;
   },
 
   async create(payload: WeightEntryPayload): Promise<WeightEntry> {

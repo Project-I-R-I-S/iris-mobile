@@ -1,5 +1,9 @@
 import { NavigatorScreenParams } from '@react-navigation/native';
 
+import { FoodEntry, MealType } from '@/features/nutrition/types';
+import { SleepEntry } from '@/features/sleep/types';
+import { WeightEntry } from '@/features/weight/types';
+
 export type AuthStackParamList = {
   Welcome: undefined;
   Login: undefined;
@@ -7,18 +11,21 @@ export type AuthStackParamList = {
 };
 
 export type MainTabParamList = {
-  Dashboard: undefined;
-  Nutrition: undefined;
-  Hydration: undefined;
+  Today: undefined;
+  Food: undefined;
+  Water: undefined;
+  Sleep: undefined;
   Weight: undefined;
-  Settings: undefined;
 };
 
 export type RootStackParamList = {
   Auth: NavigatorScreenParams<AuthStackParamList>;
   Main: NavigatorScreenParams<MainTabParamList>;
-  AddFood: undefined;
-  AddWeight: undefined;
+  /** Without `entry` the form creates; with it, it edits that entry. */
+  AddFood: { entry?: FoodEntry; mealType?: MealType } | undefined;
+  AddWeight: { entry?: WeightEntry } | undefined;
+  AddSleep: { entry?: SleepEntry } | undefined;
+  Settings: undefined;
 };
 
 declare global {
