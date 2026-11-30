@@ -43,12 +43,21 @@ export interface FoodEntryPayload {
   consumedAt: ISODateTime;
 }
 
+/** Where a search result came from, in priority order. */
+export type FoodSource = 'custom' | 'indb' | 'off' | 'usda';
+
+/** A named amount of a food in its `baseServingUnit`, e.g. { label: '1 katori (150 g)', amount: 150 }. */
+export interface FoodPortion {
+  label: string;
+  amount: number;
+}
+
 /**
- * A match from GET /api/v1/nutrition/food-search. Nutrients are per
- * `baseServingSize` `baseServingUnit` (always 100 g or 100 ml). When the
- * product has a label serving (Branded foods), `suggestedServingSize`/`Unit`
- * carry it so the form can default to it. Macros are nullable since USDA
- * doesn't report every nutrient for every food.
+ * A match from GET /api/v1/nutrition/food-search (hybrid: your foods, the
+ * Indian Nutrient Databank, Open Food Facts, USDA). Nutrients are per
+ * `baseServingSize` `baseServingUnit` (100 g / 100 ml, or 1 serving for a
+ * recipe). `portions` are named amounts in that unit. Nutrients are nullable
+ * when a source doesn't report them.
  */
 export interface FoodSearchResult {
   sourceId: string;
@@ -66,4 +75,58 @@ export interface FoodSearchResult {
   caffeineMg: number | null;
   suggestedServingSize: number | null;
   suggestedServingUnit: string | null;
+  source: FoodSource;
+  portions: FoodPortion[];
+}
+
+export const SOURCE_LABELS: Record<FoodSource, string> = {
+  custom: 'My food',
+  indb: 'Indian',
+  off: 'Packaged',
+  usda: 'USDA',
+};
+
+export type NutrientKey = 'calories' | 'proteinG' | 'carbsG' | 'fatG' | 'fiberG' | 'sugarG' | 'sodiumMg' | 'caffeineMg';
+export const NUTRIENT_KEYS: NutrientKey[] = ['calories', 'proteinG', 'carbsG', 'fatG', 'fiberG', 'sugarG', 'sodiumMg', 'caffeineMg'];
+type Nutrients = { [K in NutrientKey]?: number | null };
+
+/** One recipe ingredient: nutrients are for `basisAmount unit`; `amount` (same unit) went into the whole recipe. */
+export interface RecipeIngredient extends Nutrients {
+  name: string;
+  amount: number;
+  basisAmount: number;
+  unit: string;
+}
+
+/** Body for POST/PUT /api/v1/nutrition/foods: either a simple food (basis + nutrients) or a recipe (ingredients + servings). */
+export interface CustomFoodPayload extends Nutrients {
+  name: string;
+  brand?: string;
+  basisAmount?: number;
+  basisUnit?: string;
+  servingLabel?: string;
+  servingAmount?: number;
+  ingredients?: RecipeIngredient[];
+  servings?: number;
+}
+
+export interface CustomFood {
+  id: UUID;
+  name: string;
+  brand: string | null;
+  basisAmount: number;
+  basisUnit: string;
+  calories: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  fiberG: number | null;
+  sugarG: number | null;
+  sodiumMg: number | null;
+  caffeineMg: number | null;
+  servingLabel: string | null;
+  servingAmount: number | null;
+  servings: number | null;
+  ingredients: RecipeIngredient[] | null;
+  createdAt: ISODateTime;
 }
