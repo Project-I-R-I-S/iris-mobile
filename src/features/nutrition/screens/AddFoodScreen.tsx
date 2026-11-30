@@ -1,351 +1,402 @@
-import { Check, ChevronDown } from '@tamagui/lucide-icons';
-import { useNavigation } from '@react-navigation/native';
-import { useEffect, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import { Check, ChevronDown, Search } from '@tamagui/lucide-icons';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import {
   Adapt,
   Button,
-  H4,
-  Input,
   Label,
   ListItem,
   Paragraph,
   Select,
   Separator,
   Sheet,
+  Spinner,
+  Text,
+  XStack,
   YGroup,
   YStack,
 } from 'tamagui';
 
-import { useCreateFoodEntry, useFoodSearch } from '../hooks';
-import { FoodEntryPayload, FoodSearchResult, MealType } from '../types';
+import { Card } from '@/components/ui/Card';
+import { Chip } from '@/components/ui/Chip';
+import { Field } from '@/components/ui/Field';
+import { useToast } from '@/components/ui/Toast';
+import { RootStackParamList } from '@/navigation/types';
+import { useSelectedDate } from '@/state/DateContext';
+import { instantForDate } from '@/utils/date';
+import { getErrorMessage } from '@/utils/errors';
+import { capitalize, formatNumber, parseNumber } from '@/utils/format';
 
-const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack', 'drink'];
+import { useCreateFoodEntry, useFoodSearch, useUpdateFoodEntry } from '../hooks';
+import { mealForHour } from '../totals';
+import { FoodEntryPayload, FoodSearchResult, MEAL_TYPES, MealType } from '../types';
 
-// Standard units a food/drink serving is generally logged in. Kept as a
-// single flat list (rather than separate solid/liquid lists) since
-// `mealType` already distinguishes drinks from food. Mirrored on the backend
-// by FoodSearchService's KNOWN_UNITS so a USDA search result's serving unit
-// always has a matching value here.
-const SERVING_UNITS = [
-  'g',
-  'kg',
-  'mg',
-  'ml',
-  'l',
-  'oz',
-  'lb',
-  'cup',
-  'tbsp',
-  'tsp',
-  'piece(s)',
-  'slice(s)',
-  'serving',
-] as const;
+// Mirrored on the backend by FoodSearchService.KNOWN_UNITS so a search
+// result's unit always has a matching option here.
+const SERVING_UNITS = ['g', 'kg', 'mg', 'ml', 'l', 'oz', 'lb', 'cup', 'tbsp', 'tsp', 'piece(s)', 'slice(s)', 'serving'] as const;
 
-// Per-serving-unit macro rate for a linked USDA search result, used to
-// rescale every field live as the user edits serving size. `null` for a
-// macro USDA didn't report, so it stays blank instead of scaling from zero.
-interface LinkedRates {
-  calories: number | null;
-  proteinG: number | null;
-  carbsG: number | null;
-  fatG: number | null;
-  caffeineMg: number | null;
+type NutrientKey = 'calories' | 'proteinG' | 'carbsG' | 'fatG' | 'fiberG' | 'sugarG' | 'sodiumMg' | 'caffeineMg';
+const NUTRIENT_KEYS: NutrientKey[] = ['calories', 'proteinG', 'carbsG', 'fatG', 'fiberG', 'sugarG', 'sodiumMg', 'caffeineMg'];
+
+/** Per-unit nutrient rate for a linked search result, used to rescale live as serving size changes. */
+type Rates = Record<NutrientKey, number | null>;
+
+function ratesFrom(result: FoodSearchResult): Rates {
+  const base = Number(result.baseServingSize) || 100;
+  const out = {} as Rates;
+  for (const k of NUTRIENT_KEYS) out[k] = result[k] == null ? null : Number(result[k]) / base;
+  return out;
 }
 
-function ratesFromResult(result: FoodSearchResult): LinkedRates {
-  const base = result.baseServingSize || 1;
-  const rate = (value: number | null) => (value === null ? null : value / base);
-  return {
-    calories: rate(result.calories),
-    proteinG: rate(result.proteinG),
-    carbsG: rate(result.carbsG),
-    fatG: rate(result.fatG),
-    caffeineMg: rate(result.caffeineMg),
-  };
-}
+const fmt = (n: number | null | undefined, decimals = 1) =>
+  n == null || Number.isNaN(n) ? '' : String(Number(n.toFixed(decimals)));
 
 export function AddFoodScreen() {
   const navigation = useNavigation();
-  const createMutation = useCreateFoodEntry();
+  const route = useRoute<RouteProp<RootStackParamList, 'AddFood'>>();
+  const editing = route.params?.entry;
+  const { date, timezone } = useSelectedDate();
+  const toast = useToast();
+  const create = useCreateFoodEntry();
+  const update = useUpdateFoodEntry();
+  const saving = create.isPending || update.isPending;
 
-  const [name, setName] = useState('');
-  const [mealType, setMealType] = useState<MealType>('snack');
-  const [servingSize, setServingSize] = useState('1');
-  const [servingUnit, setServingUnit] = useState('serving');
-  const [calories, setCalories] = useState('');
-  const [protein, setProtein] = useState('');
-  const [carbs, setCarbs] = useState('');
-  const [fat, setFat] = useState('');
-  const [caffeine, setCaffeine] = useState('');
-  const [fluidMl, setFluidMl] = useState('');
+  const [name, setName] = useState(editing?.name ?? '');
+  const [brand, setBrand] = useState<string | null>(editing?.brand ?? null);
+  const [mealType, setMealType] = useState<MealType>(
+    editing?.mealType ?? route.params?.mealType ?? mealForHour(new Date().getHours()),
+  );
+  const [servingSize, setServingSize] = useState(editing ? fmt(Number(editing.servingSize), 2) : '1');
+  const [servingUnit, setServingUnit] = useState(editing?.servingUnit ?? 'serving');
+  const [values, setValues] = useState<Record<NutrientKey, string>>(() => {
+    const init = {} as Record<NutrientKey, string>;
+    for (const k of NUTRIENT_KEYS) {
+      const v = editing ? editing[k] : null;
+      init[k] = v == null || (k !== 'calories' && Number(v) === 0) ? '' : fmt(Number(v));
+    }
+    return init;
+  });
+  const [fluidMl, setFluidMl] = useState(editing?.fluidMl != null ? fmt(Number(editing.fluidMl), 0) : '');
+  const [fluidTouched, setFluidTouched] = useState(editing?.fluidMl != null);
   const [error, setError] = useState<string | null>(null);
 
-  // Search-to-prepopulate (USDA FoodData Central). `linkedFood`/`linkedRates`
-  // are set when the user picks a result; while linked, editing serving size
-  // rescales every macro live from `linkedRates`. Editing the unit or
-  // hand-editing any macro field detaches back to fully-manual entry.
-  const [searchQuery, setSearchQuery] = useState('');
+  const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [linkedFood, setLinkedFood] = useState<FoodSearchResult | null>(null);
-  const [linkedRates, setLinkedRates] = useState<LinkedRates | null>(null);
+  const [linked, setLinked] = useState<FoodSearchResult | null>(null);
+  const rates = useMemo(() => (linked ? ratesFrom(linked) : null), [linked]);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: editing ? 'Edit food' : 'Log food' });
+  }, [navigation, editing]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(searchQuery), 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+    const t = setTimeout(() => setDebouncedQuery(query), 350);
+    return () => clearTimeout(t);
+  }, [query]);
 
-  const { data: searchResults, isFetching: isSearching } = useFoodSearch(debouncedQuery);
-  const showResults = debouncedQuery.trim().length >= 2 && !linkedFood;
-
+  const search = useFoodSearch(debouncedQuery);
+  const showResults = !editing && !linked && debouncedQuery.trim().length >= 2;
   const isDrink = mealType === 'drink';
 
+  function applyScale(sizeText: string, r: Rates) {
+    const size = parseNumber(sizeText);
+    if (Number.isNaN(size)) return;
+    const next = {} as Record<NutrientKey, string>;
+    for (const k of NUTRIENT_KEYS) next[k] = r[k] == null ? '' : fmt(r[k]! * size, k === 'calories' ? 0 : 1);
+    setValues(next);
+  }
+
   function selectResult(result: FoodSearchResult) {
+    const size = result.suggestedServingSize ?? result.baseServingSize;
+    const unit = result.suggestedServingUnit ?? result.baseServingUnit;
     setName(result.name);
-    setServingSize(String(result.baseServingSize));
-    setServingUnit(result.baseServingUnit);
-    setCalories(result.calories === null ? '' : String(result.calories));
-    setProtein(result.proteinG === null ? '' : String(result.proteinG));
-    setCarbs(result.carbsG === null ? '' : String(result.carbsG));
-    setFat(result.fatG === null ? '' : String(result.fatG));
-    setCaffeine(result.caffeineMg === null ? '' : String(result.caffeineMg));
-    setLinkedFood(result);
-    setLinkedRates(ratesFromResult(result));
-    setSearchQuery('');
+    setBrand(result.brand);
+    setServingSize(fmt(Number(size), 1));
+    setServingUnit(unit);
+    setLinked(result);
+    applyScale(String(size), ratesFrom(result));
+    if (unit === 'ml' && !fluidTouched) setFluidMl(fmt(Number(size), 0));
+    setQuery('');
     setDebouncedQuery('');
   }
 
-  function handleServingSizeChange(text: string) {
+  function onServingSizeChange(text: string) {
     setServingSize(text);
-    if (!linkedRates) return;
-
-    const size = parseFloat(text);
-    if (isNaN(size)) return;
-
-    const scale = (rate: number | null, decimals: number) =>
-      rate === null ? '' : (rate * size).toFixed(decimals);
-
-    setCalories(scale(linkedRates.calories, 0));
-    setProtein(scale(linkedRates.proteinG, 1));
-    setCarbs(scale(linkedRates.carbsG, 1));
-    setFat(scale(linkedRates.fatG, 1));
-    if (isDrink) setCaffeine(scale(linkedRates.caffeineMg, 0));
+    if (rates) applyScale(text, rates);
+    if (servingUnit === 'ml' && !fluidTouched) setFluidMl(text);
   }
 
-  function handleUnitChange(unit: string) {
+  function onUnitChange(unit: string) {
     setServingUnit(unit);
-    // Scaling only makes sense within the unit the search result reported —
-    // changing it detaches back to fully-manual entry.
-    setLinkedFood(null);
-    setLinkedRates(null);
+    // Scaling is only meaningful in the unit the search result reported.
+    setLinked(null);
+    if (unit === 'ml' && !fluidTouched) setFluidMl(servingSize);
   }
 
-  // Wraps a macro field's setter so a manual edit detaches the linked food,
-  // without detaching when the field is set programmatically (selecting a
-  // result, or live-scaling on serving-size change) via the setter directly.
-  function detachingSetter(setter: (text: string) => void) {
-    return (text: string) => {
-      setter(text);
-      if (linkedFood) {
-        setLinkedFood(null);
-        setLinkedRates(null);
-      }
-    };
+  function setNutrient(key: NutrientKey, text: string) {
+    setValues((v) => ({ ...v, [key]: text }));
+    setLinked(null);
   }
 
   async function onSubmit() {
     setError(null);
-    const size = parseFloat(servingSize);
-    if (!name.trim() || isNaN(size)) {
-      setError('Name and serving size are required.');
-      return;
+    const size = parseNumber(servingSize);
+    if (!name.trim()) return setError('Give the food a name.');
+    if (Number.isNaN(size) || size <= 0) return setError('Serving size must be a positive number.');
+    const num = (k: NutrientKey) => {
+      const n = parseNumber(values[k]);
+      return Number.isNaN(n) ? undefined : n;
+    };
+    for (const k of NUTRIENT_KEYS) {
+      const n = num(k);
+      if (n !== undefined && n < 0) return setError('Nutrition values can\'t be negative.');
     }
-    const cal = parseFloat(calories);
+    const fluid = parseNumber(fluidMl);
 
     const payload: FoodEntryPayload = {
       name: name.trim(),
-      brand: linkedFood?.brand ?? undefined,
+      brand: brand ?? undefined,
       mealType,
       servingSize: size,
       servingUnit,
-      calories: isNaN(cal) ? undefined : cal,
-      proteinG: parseFloat(protein) || 0,
-      carbsG: parseFloat(carbs) || 0,
-      fatG: parseFloat(fat) || 0,
-      caffeineMg: isDrink ? parseFloat(caffeine) || 0 : undefined,
-      fluidMl: isDrink ? parseFloat(fluidMl) || undefined : undefined,
-      consumedAt: new Date().toISOString(),
+      calories: num('calories'),
+      proteinG: num('proteinG'),
+      carbsG: num('carbsG'),
+      fatG: num('fatG'),
+      fiberG: num('fiberG'),
+      sugarG: num('sugarG'),
+      sodiumMg: num('sodiumMg'),
+      caffeineMg: num('caffeineMg'),
+      fluidMl: isDrink && !Number.isNaN(fluid) && fluid > 0 ? fluid : undefined,
+      notes: editing?.notes ?? undefined,
+      consumedAt: editing?.consumedAt ?? instantForDate(date, timezone).toISOString(),
     };
 
     try {
-      await createMutation.mutateAsync(payload);
+      if (editing) {
+        await update.mutateAsync({ id: editing.id, payload });
+        toast('Entry updated');
+      } else {
+        await create.mutateAsync(payload);
+        toast(`Logged ${payload.name}`);
+      }
       navigation.goBack();
     } catch (err) {
-      const msg =
-        (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-        'Failed to save entry';
-      setError(msg);
+      setError(getErrorMessage(err, "Couldn't save this entry."));
     }
   }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 24, gap: 16 }}>
-      <YStack gap="$4">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }}
+        keyboardShouldPersistTaps="handled"
+      >
         <YStack gap="$2">
-          <Label htmlFor="name">Food name</Label>
-          <Input
-            id="name"
-            value={linkedFood ? name : searchQuery || name}
+          <Field
+            label={editing ? 'Food' : 'What did you have?'}
+            value={name}
             onChangeText={(text) => {
               setName(text);
-              setSearchQuery(text);
-              if (linkedFood) {
-                setLinkedFood(null);
-                setLinkedRates(null);
-              }
+              if (!editing) setQuery(text);
+              if (linked) setLinked(null);
             }}
-            placeholder="Search USDA or type your own, e.g. Dal makhani"
+            placeholder="Search, or type your own (e.g. Dal makhani)"
+            autoFocus={!editing}
+            returnKeyType="search"
           />
+          {showResults ? (
+            <SearchResults
+              loading={search.isFetching}
+              error={search.isError ? search.error : null}
+              results={search.data ?? []}
+              onSelect={selectResult}
+            />
+          ) : null}
+          {linked ? (
+            <XStack gap="$2" alignItems="center">
+              <Check size={14} color="$green10" />
+              <Paragraph size="$2" color="$color10" flex={1}>
+                Filled from USDA{linked.brand ? ` (${linked.brand})` : ''}. Change the serving size and the numbers follow.
+              </Paragraph>
+            </XStack>
+          ) : null}
         </YStack>
 
-        {isSearching && showResults && <Paragraph theme="alt2">Searching…</Paragraph>}
-
-        {showResults && searchResults && searchResults.length > 0 && (
-          <YGroup separator={<Separator />} borderWidth={1} borderColor="$borderColor" borderRadius="$4">
-            {searchResults.slice(0, 8).map((result) => (
-              <YGroup.Item key={result.sourceId}>
-                <ListItem
-                  pressTheme
-                  title={result.name}
-                  subTitle={
-                    [result.brand, result.calories !== null ? `${result.calories} kcal` : null]
-                      .filter(Boolean)
-                      .join(' · ') || undefined
-                  }
-                  onPress={() => selectResult(result)}
-                />
-              </YGroup.Item>
-            ))}
-          </YGroup>
-        )}
-
-        {linkedFood && (
-          <Paragraph theme="alt2" fontSize="$2">
-            Auto-filled from USDA — edit any field to override
-          </Paragraph>
-        )}
-
         <YStack gap="$2">
-          <Label>Meal type</Label>
-          <YStack flexDirection="row" flexWrap="wrap" gap="$2">
+          <Label size="$3" color="$color10" lineHeight="$3">
+            Meal
+          </Label>
+          <XStack flexWrap="wrap" gap="$2">
             {MEAL_TYPES.map((m) => (
-              <Button
-                key={m}
-                size="$3"
-                theme={mealType === m ? 'accent' : undefined}
-                variant={mealType === m ? undefined : 'outlined'}
-                onPress={() => setMealType(m)}
-              >
-                {m}
-              </Button>
+              <Chip key={m} label={capitalize(m)} selected={mealType === m} onPress={() => setMealType(m)} />
             ))}
-          </YStack>
+          </XStack>
         </YStack>
 
-        <YStack flexDirection="row" gap="$3">
-          <YStack flex={1} gap="$2">
-            <Label>Serving size</Label>
-            <Input value={servingSize} onChangeText={handleServingSizeChange} keyboardType="decimal-pad" />
-          </YStack>
-          <YStack flex={1} gap="$2">
-            <Label>Unit</Label>
-            <Select value={servingUnit} onValueChange={handleUnitChange} disablePreventBodyScroll>
-              <Select.Trigger iconAfter={ChevronDown}>
-                <Select.Value placeholder="Unit" />
-              </Select.Trigger>
-
-              <Adapt when="sm" platform="touch">
-                <Sheet modal dismissOnSnapToBottom snapPointsMode="fit">
-                  <Sheet.Frame>
-                    <Sheet.ScrollView>
-                      <Adapt.Contents />
-                    </Sheet.ScrollView>
-                  </Sheet.Frame>
-                  <Sheet.Overlay animation="lazy" enterStyle={{ opacity: 0 }} exitStyle={{ opacity: 0 }} />
-                </Sheet>
-              </Adapt>
-
-              <Select.Content zIndex={200000}>
-                <Select.Viewport>
-                  <Select.Group>
-                    {SERVING_UNITS.map((unit, i) => (
-                      <Select.Item index={i} key={unit} value={unit}>
-                        <Select.ItemText>{unit}</Select.ItemText>
-                        <Select.ItemIndicator marginLeft="auto">
-                          <Check size={16} />
-                        </Select.ItemIndicator>
-                      </Select.Item>
-                    ))}
-                  </Select.Group>
-                </Select.Viewport>
-              </Select.Content>
-            </Select>
-          </YStack>
-        </YStack>
-
-        <H4 marginTop="$2">Nutrition</H4>
-
-        <YStack gap="$2">
-          <Label>Calories (kcal)</Label>
-          <Input
-            value={calories}
-            onChangeText={detachingSetter(setCalories)}
+        <XStack gap="$3">
+          <Field
+            flex={1}
+            label="Serving size"
+            value={servingSize}
+            onChangeText={onServingSizeChange}
             keyboardType="decimal-pad"
-            placeholder="optional"
+            inputMode="decimal"
           />
-        </YStack>
-
-        <YStack flexDirection="row" gap="$3">
-          <YStack flex={1} gap="$2">
-            <Label>Protein (g)</Label>
-            <Input value={protein} onChangeText={detachingSetter(setProtein)} keyboardType="decimal-pad" />
+          <YStack flex={1} gap="$1.5">
+            <Label size="$3" color="$color10" lineHeight="$3">
+              Unit
+            </Label>
+            <UnitSelect value={servingUnit} onChange={onUnitChange} />
           </YStack>
-          <YStack flex={1} gap="$2">
-            <Label>Carbs (g)</Label>
-            <Input value={carbs} onChangeText={detachingSetter(setCarbs)} keyboardType="decimal-pad" />
-          </YStack>
-          <YStack flex={1} gap="$2">
-            <Label>Fat (g)</Label>
-            <Input value={fat} onChangeText={detachingSetter(setFat)} keyboardType="decimal-pad" />
-          </YStack>
-        </YStack>
+        </XStack>
 
-        {isDrink && (
-          <YStack flexDirection="row" gap="$3">
-            <YStack flex={1} gap="$2">
-              <Label>Caffeine (mg)</Label>
-              <Input value={caffeine} onChangeText={detachingSetter(setCaffeine)} keyboardType="decimal-pad" />
-            </YStack>
-            <YStack flex={1} gap="$2">
-              <Label>Fluid (ml)</Label>
-              <Input value={fluidMl} onChangeText={setFluidMl} keyboardType="decimal-pad" />
-            </YStack>
-          </YStack>
-        )}
+        <Card gap="$3">
+          <Text fontWeight="600">Nutrition</Text>
+          <Field
+            label="Calories (kcal)"
+            value={values.calories}
+            onChangeText={(t) => setNutrient('calories', t)}
+            keyboardType="decimal-pad"
+            inputMode="decimal"
+            placeholder="Optional"
+          />
+          <XStack gap="$3">
+            <Field flex={1} label="Protein (g)" value={values.proteinG} onChangeText={(t) => setNutrient('proteinG', t)} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
+            <Field flex={1} label="Carbs (g)" value={values.carbsG} onChangeText={(t) => setNutrient('carbsG', t)} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
+            <Field flex={1} label="Fat (g)" value={values.fatG} onChangeText={(t) => setNutrient('fatG', t)} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
+          </XStack>
+          <XStack gap="$3">
+            <Field flex={1} label="Caffeine (mg)" value={values.caffeineMg} onChangeText={(t) => setNutrient('caffeineMg', t)} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
+            {isDrink ? (
+              <Field
+                flex={1}
+                label="Counts as water (ml)"
+                value={fluidMl}
+                onChangeText={(t) => {
+                  setFluidMl(t);
+                  setFluidTouched(true);
+                }}
+                keyboardType="decimal-pad"
+                inputMode="decimal"
+                placeholder="0"
+              />
+            ) : (
+              <YStack flex={1} />
+            )}
+          </XStack>
+          {isDrink ? (
+            <Paragraph size="$2" color="$color10">
+              Fluid from drinks is added to your water total.
+            </Paragraph>
+          ) : null}
+        </Card>
 
-        {error && <Paragraph color="$red10">{error}</Paragraph>}
+        {error ? (
+          <Paragraph color="$red10" role="alert">
+            {error}
+          </Paragraph>
+        ) : null}
 
-        <Button
-          size="$5"
-          theme="accent"
-          onPress={onSubmit}
-          disabled={createMutation.isPending}
-          marginTop="$4"
-        >
-          {createMutation.isPending ? 'Saving…' : 'Save entry'}
+        <Button size="$5" theme="accent" borderRadius={999} onPress={onSubmit} disabled={saving} icon={saving ? <Spinner /> : undefined}>
+          {saving ? 'Saving…' : editing ? 'Save changes' : 'Log food'}
         </Button>
-      </YStack>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function SearchResults({
+  loading,
+  error,
+  results,
+  onSelect,
+}: {
+  loading: boolean;
+  error: unknown;
+  results: FoodSearchResult[];
+  onSelect: (r: FoodSearchResult) => void;
+}) {
+  if (loading && results.length === 0) {
+    return (
+      <XStack gap="$2" alignItems="center" paddingVertical="$2">
+        <Spinner size="small" />
+        <Paragraph size="$3" color="$color10">
+          Searching USDA…
+        </Paragraph>
+      </XStack>
+    );
+  }
+  if (error) {
+    return (
+      <Paragraph size="$3" color="$color10">
+        {getErrorMessage(error, 'Search is unavailable right now. Enter the details by hand.')}
+      </Paragraph>
+    );
+  }
+  if (results.length === 0) {
+    return (
+      <XStack gap="$2" alignItems="center">
+        <Search size={14} color="$color10" />
+        <Paragraph size="$3" color="$color10">
+          No matches. Keep typing, or fill in the details below.
+        </Paragraph>
+      </XStack>
+    );
+  }
+  return (
+    <YGroup separator={<Separator />} borderWidth={1} borderColor="$borderColor" borderRadius="$5" overflow="hidden">
+      {results.slice(0, 8).map((r) => {
+        const per = `${formatNumber(Number(r.baseServingSize))} ${r.baseServingUnit}`;
+        return (
+          <YGroup.Item key={r.sourceId}>
+            <ListItem
+              pressTheme
+              title={r.name}
+              subTitle={[r.brand, r.calories != null ? `${formatNumber(Number(r.calories))} kcal / ${per}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+              onPress={() => onSelect(r)}
+            />
+          </YGroup.Item>
+        );
+      })}
+    </YGroup>
+  );
+}
+
+function UnitSelect({ value, onChange }: { value: string; onChange: (unit: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange} disablePreventBodyScroll>
+      <Select.Trigger iconAfter={ChevronDown} borderColor="$borderColor" backgroundColor="$background">
+        <Select.Value placeholder="Unit" />
+      </Select.Trigger>
+      <Adapt when="sm" platform="touch">
+        <Sheet modal dismissOnSnapToBottom snapPointsMode="fit">
+          <Sheet.Frame>
+            <Sheet.ScrollView>
+              <Adapt.Contents />
+            </Sheet.ScrollView>
+          </Sheet.Frame>
+          <Sheet.Overlay animation="lazy" enterStyle={{ opacity: 0 }} exitStyle={{ opacity: 0 }} />
+        </Sheet>
+      </Adapt>
+      <Select.Content zIndex={200000}>
+        <Select.Viewport>
+          <Select.Group>
+            {SERVING_UNITS.map((unit, i) => (
+              <Select.Item index={i} key={unit} value={unit}>
+                <Select.ItemText>{unit}</Select.ItemText>
+                <Select.ItemIndicator marginLeft="auto">
+                  <Check size={16} />
+                </Select.ItemIndicator>
+              </Select.Item>
+            ))}
+          </Select.Group>
+        </Select.Viewport>
+      </Select.Content>
+    </Select>
   );
 }

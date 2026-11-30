@@ -42,6 +42,9 @@ const baseOverrides: { light: Partial<ThemeDef>; dark: Partial<ThemeDef> } = {
     color10: '#4A4740', // secondary text — ~8.4:1 on background (was ~3.9:1)
     borderColor: '#DDD8CE', // warm tan-gray card/divider border
     placeholderColor: '#8A8578',
+    color2: '#FFFFFF', // card surface, lifts off the warm background
+    color3: '#F1EFEA', // pressed / subtle fill
+    color4: '#E6E2D9', // progress tracks
   },
   dark: {
     background: '#121212', // Material 3's own recommended dark-surface baseline
@@ -49,6 +52,9 @@ const baseOverrides: { light: Partial<ThemeDef>; dark: Partial<ThemeDef> } = {
     color10: '#A6A69F', // secondary text — ~7.7:1 on background (was ~3.3:1)
     borderColor: '#2A2C27',
     placeholderColor: '#6B6D64',
+    color2: '#1B1C1A', // card surface
+    color3: '#232521', // pressed / subtle fill
+    color4: '#2E302B', // progress tracks
   },
 };
 

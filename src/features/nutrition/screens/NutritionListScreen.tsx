@@ -1,150 +1,147 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Plus, Trash2 } from '@tamagui/lucide-icons';
-import { useMemo } from 'react';
-import { Alert, FlatList } from 'react-native';
-import { Button, Card, H3, H4, Paragraph, Separator, Spinner, Text, XStack, YStack } from 'tamagui';
+import { Plus, Utensils } from '@tamagui/lucide-icons';
+import { Button, Separator, Spinner, Text, XStack, YStack } from 'tamagui';
 
 import { useAuth } from '@/auth/AuthContext';
+import { Card } from '@/components/ui/Card';
+import { confirmAction } from '@/components/ui/confirm';
+import { DateSwitcher } from '@/components/ui/DateSwitcher';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { EntryRow } from '@/components/ui/EntryRow';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { ProgressBar } from '@/components/ui/ProgressBar';
+import { Screen } from '@/components/ui/Screen';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { useToast } from '@/components/ui/Toast';
 import { RootStackParamList } from '@/navigation/types';
-import { todayIso } from '@/utils/date';
+import { useSelectedDate } from '@/state/DateContext';
+import { formatTime } from '@/utils/date';
+import { getErrorMessage } from '@/utils/errors';
+import { capitalize, formatNumber } from '@/utils/format';
 
 import { useDailyFoodEntries, useDeleteFoodEntry } from '../hooks';
+import { groupByMeal, sumTotals } from '../totals';
 import { FoodEntry } from '../types';
 
 export function NutritionListScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { user } = useAuth();
-  const timezone = user?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const date = todayIso(timezone);
+  const { date, timezone } = useSelectedDate();
+  const toast = useToast();
 
-  const { data: entries, isLoading, isError, refetch, isRefetching } = useDailyFoodEntries(
-    date,
-    timezone,
-  );
+  const { data: entries, isLoading, isError, error, refetch, isRefetching } = useDailyFoodEntries(date, timezone);
   const deleteEntry = useDeleteFoodEntry();
+  const totals = sumTotals(entries);
+  const goal = user?.dailyCalorieGoal ?? null;
 
-  const totals = useMemo(() => {
-    if (!entries) return null;
-    return entries.reduce(
-      (acc, e) => ({
-        calories: acc.calories + Number(e.calories),
-        protein: acc.protein + Number(e.proteinG),
-        carbs: acc.carbs + Number(e.carbsG),
-        fat: acc.fat + Number(e.fatG),
-        caffeine: acc.caffeine + Number(e.caffeineMg),
-      }),
-      { calories: 0, protein: 0, carbs: 0, fat: 0, caffeine: 0 },
-    );
-  }, [entries]);
-
-  function confirmDelete(id: string) {
-    Alert.alert('Delete entry?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () =>
-          deleteEntry.mutate(id, {
-            onError: () => Alert.alert('Delete failed', "Couldn't delete this entry. Try again."),
-          }),
-      },
-    ]);
+  async function onDelete(entry: FoodEntry) {
+    const ok = await confirmAction('Delete entry?', `Remove "${entry.name}" from your log?`);
+    if (!ok) return;
+    deleteEntry.mutate(entry.id, {
+      onSuccess: () => toast('Entry deleted'),
+      onError: (err) => toast(getErrorMessage(err, "Couldn't delete this entry"), 'error'),
+    });
   }
 
   return (
-    <YStack flex={1} backgroundColor="$background">
-      {totals && (
-        <YStack padding="$4" gap="$2" borderBottomWidth={1} borderColor="$borderColor">
-          <H4>Today</H4>
-          <XStack gap="$4" flexWrap="wrap">
-            <Stat label="Calories" value={Math.round(totals.calories).toString()} />
-            <Stat label="Protein" value={`${Math.round(totals.protein)}g`} />
-            <Stat label="Carbs" value={`${Math.round(totals.carbs)}g`} />
-            <Stat label="Fat" value={`${Math.round(totals.fat)}g`} />
-            <Stat label="Caffeine" value={`${Math.round(totals.caffeine)}mg`} />
-          </XStack>
-        </YStack>
-      )}
+    <Screen
+      title="Food"
+      toolbar={<DateSwitcher />}
+      refreshing={isRefetching}
+      onRefresh={refetch}
+      footer={
+        <Button size="$5" theme="accent" icon={Plus} borderRadius={999} onPress={() => navigation.navigate('AddFood')}>
+          Log food
+        </Button>
+      }
+    >
+      <Card>
+        <XStack justifyContent="space-between" alignItems="flex-end">
+          <YStack>
+            <Text color="$color10" fontSize="$2">
+              Calories
+            </Text>
+            <Text fontSize="$9" fontWeight="700" fontVariant={['tabular-nums']} lineHeight="$9">
+              {formatNumber(totals.calories)}
+            </Text>
+          </YStack>
+          <Text color="$color10" fontSize="$3" marginBottom="$2">
+            {goal != null ? `of ${formatNumber(goal)} kcal` : 'kcal'}
+          </Text>
+        </XStack>
+        {goal != null ? (
+          <ProgressBar progress={totals.calories / goal} color={totals.calories > goal ? 'red10' : 'orange10'} />
+        ) : null}
+        <XStack gap="$4" marginTop="$1">
+          <MacroStat label="Protein" value={totals.protein} unit="g" />
+          <MacroStat label="Carbs" value={totals.carbs} unit="g" />
+          <MacroStat label="Fat" value={totals.fat} unit="g" />
+          <MacroStat label="Caffeine" value={totals.caffeine} unit="mg" />
+        </XStack>
+      </Card>
 
       {isLoading ? (
-        <YStack flex={1} justifyContent="center" alignItems="center">
-          <Spinner size="large" color="$color10" />
+        <YStack padding="$6" alignItems="center">
+          <Spinner size="large" color="$orange10" />
         </YStack>
       ) : isError ? (
-        <YStack flex={1} justifyContent="center" alignItems="center" padding="$6" gap="$3">
-          <Paragraph>Couldn't load your entries.</Paragraph>
-          <Button onPress={() => refetch()}>Retry</Button>
-        </YStack>
-      ) : (
-        <FlatList
-          data={entries ?? []}
-          keyExtractor={(e) => e.id}
-          renderItem={({ item }) => (
-            <EntryRow entry={item} onDelete={() => confirmDelete(item.id)} />
-          )}
-          ItemSeparatorComponent={() => <Separator />}
-          ListEmptyComponent={
-            <YStack padding="$6" alignItems="center">
-              <Paragraph color="$color10">Nothing logged yet today.</Paragraph>
-            </YStack>
-          }
-          contentContainerStyle={{ paddingBottom: 96 }}
-          refreshing={isRefetching}
-          onRefresh={refetch}
+        <Card>
+          <ErrorState error={error} onRetry={() => refetch()} what="your food log" />
+        </Card>
+      ) : !entries || entries.length === 0 ? (
+        <EmptyState
+          icon={Utensils}
+          title="Nothing logged"
+          body="Search for a food or type your own. Calories and macros fill in for you."
         />
+      ) : (
+        groupByMeal(entries).map((group) => (
+          <YStack key={group.mealType} gap="$2">
+            <SectionHeader
+              title={capitalize(group.mealType)}
+              right={
+                <Text fontSize="$2" color="$color10" fontVariant={['tabular-nums']}>
+                  {formatNumber(sumTotals(group.entries).calories)} kcal
+                </Text>
+              }
+            />
+            <Card paddingVertical="$1" gap={0}>
+              {group.entries.map((entry, i) => (
+                <YStack key={entry.id}>
+                  {i > 0 ? <Separator borderColor="$borderColor" /> : null}
+                  <EntryRow
+                    title={entry.name}
+                    subtitle={`${formatNumber(Number(entry.servingSize), 1)} ${entry.servingUnit} · ${formatTime(entry.consumedAt, timezone)}`}
+                    value={`${formatNumber(Number(entry.calories))} kcal`}
+                    valueCaption={`P ${formatNumber(Number(entry.proteinG))} · C ${formatNumber(Number(entry.carbsG))} · F ${formatNumber(Number(entry.fatG))}`}
+                    onPress={() => navigation.navigate('AddFood', { entry })}
+                    onDelete={() => onDelete(entry)}
+                    deleteLabel={`Delete ${entry.name}`}
+                  />
+                </YStack>
+              ))}
+            </Card>
+          </YStack>
+        ))
       )}
-
-      <Button
-        size="$5"
-        theme="accent"
-        icon={Plus}
-        position="absolute"
-        bottom="$6"
-        right="$6"
-        borderRadius={999}
-        onPress={() => navigation.navigate('AddFood')}
-      >
-        Log food
-      </Button>
-    </YStack>
+    </Screen>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function MacroStat({ label, value, unit }: { label: string; value: number; unit: string }) {
   return (
-    <YStack minWidth={70}>
-      <Text color="$color10" fontSize="$2">
+    <YStack flex={1}>
+      <Text fontSize="$2" color="$color10">
         {label}
       </Text>
-      <H3>{value}</H3>
+      <Text fontSize="$4" fontWeight="600" fontVariant={['tabular-nums']}>
+        {formatNumber(value)}
+        <Text fontSize="$2" color="$color10">
+          {' '}
+          {unit}
+        </Text>
+      </Text>
     </YStack>
-  );
-}
-
-function EntryRow({ entry, onDelete }: { entry: FoodEntry; onDelete: () => void }) {
-  return (
-    <Card padding="$4" backgroundColor="$background" borderRadius={0}>
-      <XStack justifyContent="space-between" alignItems="center">
-        <YStack gap="$1" flex={1}>
-          <Text fontSize="$5" fontWeight="600">
-            {entry.name}
-          </Text>
-          <Text color="$color10" fontSize="$2">
-            {entry.mealType} · {Number(entry.servingSize)} {entry.servingUnit}
-          </Text>
-        </YStack>
-        <YStack alignItems="flex-end">
-          <Text fontSize="$5" fontWeight="600">
-            {Math.round(Number(entry.calories))} kcal
-          </Text>
-          <Text color="$color10" fontSize="$2">
-            P {Math.round(Number(entry.proteinG))} · C {Math.round(Number(entry.carbsG))} · F{' '}
-            {Math.round(Number(entry.fatG))}
-          </Text>
-        </YStack>
-        <Button size="$3" circular chromeless icon={Trash2} onPress={onDelete} marginLeft="$2" />
-      </XStack>
-    </Card>
   );
 }

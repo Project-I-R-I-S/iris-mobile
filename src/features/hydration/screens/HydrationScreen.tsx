@@ -1,176 +1,180 @@
-import { Droplet, Trash2 } from '@tamagui/lucide-icons';
+import { Droplets, GlassWater } from '@tamagui/lucide-icons';
 import { useState } from 'react';
-import { Alert, FlatList } from 'react-native';
-import { Button, Card, H2, H4, Input, Paragraph, Separator, Spinner, Text, XStack, YStack } from 'tamagui';
+import { Button, Paragraph, Separator, Spinner, Text, XStack, YStack } from 'tamagui';
 
-import { useAuth } from '@/auth/AuthContext';
-import { todayIso } from '@/utils/date';
+import { Card } from '@/components/ui/Card';
+import { confirmAction } from '@/components/ui/confirm';
+import { DateSwitcher } from '@/components/ui/DateSwitcher';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { EntryRow } from '@/components/ui/EntryRow';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Field } from '@/components/ui/Field';
+import { IconBadge } from '@/components/ui/IconBadge';
+import { ProgressRing } from '@/components/ui/ProgressRing';
+import { Screen } from '@/components/ui/Screen';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { useToast } from '@/components/ui/Toast';
+import { useSelectedDate } from '@/state/DateContext';
+import { formatTime, instantForDate } from '@/utils/date';
+import { getErrorMessage } from '@/utils/errors';
+import { formatNumber, parseNumber } from '@/utils/format';
 
 import { useAddWater, useDailyHydration, useDailyWaterEntries, useDeleteWater } from '../hooks';
 import { WaterEntry } from '../types';
 
-const QUICK_AMOUNTS = [250, 500];
+const QUICK_AMOUNTS = [150, 250, 500, 750];
 
 export function HydrationScreen() {
-  const { user } = useAuth();
-  const timezone = user?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const date = todayIso(timezone);
-
-  const {
-    data: daily,
-    isLoading: isDailyLoading,
-    isError: isDailyError,
-    refetch: refetchDaily,
-  } = useDailyHydration(date, timezone);
-  const { data: entries, isLoading, isError, refetch, isRefetching } = useDailyWaterEntries(
-    date,
-    timezone,
-  );
+  const { date, timezone } = useSelectedDate();
+  const toast = useToast();
+  const daily = useDailyHydration(date, timezone);
+  const entries = useDailyWaterEntries(date, timezone);
   const addWater = useAddWater();
   const deleteWater = useDeleteWater();
+  const [custom, setCustom] = useState('');
 
-  const [customAmount, setCustomAmount] = useState('');
+  const total = Number(daily.data?.totalMl ?? 0);
+  const goal = daily.data?.goalMl ?? null;
+  const fromFood = Number(daily.data?.fluidFromFoodMl ?? 0);
 
-  function logAmount(amountMl: number) {
-    if (amountMl <= 0) return;
+  function log(amountMl: number) {
     addWater.mutate(
-      { amountMl, consumedAt: new Date().toISOString() },
-      { onError: () => Alert.alert("Couldn't log water", 'Something went wrong. Try again.') },
+      { amountMl: Math.round(amountMl), consumedAt: instantForDate(date, timezone).toISOString() },
+      {
+        onSuccess: () => toast(`Added ${formatNumber(amountMl)} ml`),
+        onError: (err) => toast(getErrorMessage(err, "Couldn't log water"), 'error'),
+      },
     );
   }
 
-  function onLogCustom() {
-    const amount = parseFloat(customAmount);
-    if (!isNaN(amount) && amount > 0) {
-      logAmount(amount);
-      setCustomAmount('');
+  function logCustom() {
+    const amount = parseNumber(custom);
+    if (Number.isNaN(amount) || amount <= 0 || amount > 5000) {
+      toast('Enter an amount between 1 and 5000 ml', 'error');
+      return;
     }
+    log(amount);
+    setCustom('');
   }
 
-  function confirmDelete(id: string) {
-    Alert.alert('Delete entry?', 'This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () =>
-          deleteWater.mutate(id, {
-            onError: () => Alert.alert('Delete failed', "Couldn't delete this entry. Try again."),
-          }),
-      },
-    ]);
+  async function onDelete(entry: WaterEntry) {
+    const ok = await confirmAction('Delete entry?', `Remove ${entry.amountMl} ml from your log?`);
+    if (!ok) return;
+    deleteWater.mutate(entry.id, {
+      onSuccess: () => toast('Entry deleted'),
+      onError: (err) => toast(getErrorMessage(err, "Couldn't delete this entry"), 'error'),
+    });
   }
 
   return (
-    <YStack flex={1} backgroundColor="$background">
-      <YStack padding="$4" gap="$3" borderBottomWidth={1} borderColor="$borderColor">
-        <H4>Today</H4>
-        {isDailyLoading ? (
-          <Spinner color="$color10" />
-        ) : isDailyError ? (
-          <YStack gap="$2" alignItems="flex-start">
-            <Paragraph color="$color10">Couldn't load today's water total.</Paragraph>
-            <Button size="$3" onPress={() => refetchDaily()}>
-              Retry
-            </Button>
-          </YStack>
+    <Screen
+      title="Water"
+      toolbar={<DateSwitcher />}
+      refreshing={daily.isRefetching || entries.isRefetching}
+      onRefresh={() => {
+        daily.refetch();
+        entries.refetch();
+      }}
+    >
+      <Card alignItems="center" gap="$3" paddingVertical="$5">
+        {daily.isError ? (
+          <ErrorState error={daily.error} onRetry={() => daily.refetch()} what="your water total" />
         ) : (
-          <XStack gap="$4" flexWrap="wrap" alignItems="flex-end">
-            <YStack>
-              <Text color="$color10" fontSize="$2">
-                Total
+          <>
+            <ProgressRing progress={goal ? total / goal : 0} color="blue10" size={168} strokeWidth={14}>
+              {daily.isLoading ? (
+                <Spinner color="$blue10" />
+              ) : (
+                <YStack alignItems="center">
+                  <Text fontSize="$9" fontWeight="700" fontVariant={['tabular-nums']} lineHeight="$9">
+                    {formatNumber(total)}
+                  </Text>
+                  <Text color="$color10" fontSize="$3">
+                    {goal ? `of ${formatNumber(goal)} ml` : 'ml'}
+                  </Text>
+                </YStack>
+              )}
+            </ProgressRing>
+            {goal ? (
+              <Text color="$color10">
+                {total >= goal ? 'Goal reached. Nice.' : `${formatNumber(goal - total)} ml to go`}
               </Text>
-              <H2>{Math.round(daily?.totalMl ?? 0)} ml</H2>
-            </YStack>
-            {daily?.goalMl != null && (
-              <YStack>
-                <Text color="$color10" fontSize="$2">
-                  Remaining
-                </Text>
-                <H4>{Math.round(daily.remainingMl ?? 0)} ml of {daily.goalMl} ml goal</H4>
-              </YStack>
-            )}
-          </XStack>
+            ) : null}
+            {fromFood > 0 ? (
+              <Paragraph size="$2" color="$color10">
+                Includes {formatNumber(fromFood)} ml from drinks you logged as food
+              </Paragraph>
+            ) : null}
+          </>
         )}
-        {daily && Number(daily.fluidFromFoodMl) > 0 && (
-          <Text color="$color10" fontSize="$2">
-            Includes {Math.round(Number(daily.fluidFromFoodMl))} ml logged via food/drinks
-          </Text>
-        )}
+      </Card>
 
-        <XStack gap="$3" alignItems="center" marginTop="$2">
-          {QUICK_AMOUNTS.map((amount) => (
-            <Button
-              key={amount}
-              icon={Droplet}
-              theme="accent"
-              disabled={addWater.isPending}
-              onPress={() => logAmount(amount)}
-            >
-              +{amount}ml
-            </Button>
-          ))}
-          <Input
+      <XStack gap="$2">
+        {QUICK_AMOUNTS.map((amount) => (
+          <Button
+            key={amount}
             flex={1}
-            value={customAmount}
-            onChangeText={setCustomAmount}
-            placeholder="Custom ml"
-            keyboardType="decimal-pad"
-          />
-          <Button disabled={addWater.isPending || !customAmount} onPress={onLogCustom}>
-            Add
+            size="$4"
+            borderRadius="$5"
+            backgroundColor="$blue3"
+            borderColor="$blue6"
+            borderWidth={1}
+            pressStyle={{ backgroundColor: '$blue4' }}
+            disabled={addWater.isPending}
+            onPress={() => log(amount)}
+            aria-label={`Add ${amount} millilitres`}
+          >
+            <Text color="$blue11" fontWeight="700" fontVariant={['tabular-nums']}>
+              +{amount}
+            </Text>
           </Button>
-        </XStack>
-      </YStack>
-
-      {isLoading ? (
-        <YStack flex={1} justifyContent="center" alignItems="center">
-          <Spinner size="large" color="$color10" />
-        </YStack>
-      ) : isError ? (
-        <YStack flex={1} justifyContent="center" alignItems="center" padding="$6" gap="$3">
-          <Paragraph>Couldn't load your entries.</Paragraph>
-          <Button onPress={() => refetch()}>Retry</Button>
-        </YStack>
-      ) : (
-        <FlatList
-          data={entries ?? []}
-          keyExtractor={(e) => e.id}
-          renderItem={({ item }) => (
-            <EntryRow entry={item} onDelete={() => confirmDelete(item.id)} />
-          )}
-          ItemSeparatorComponent={() => <Separator />}
-          ListEmptyComponent={
-            <YStack padding="$6" alignItems="center">
-              <Paragraph color="$color10">No water logged yet today.</Paragraph>
-            </YStack>
-          }
-          contentContainerStyle={{ paddingBottom: 24 }}
-          refreshing={isRefetching}
-          onRefresh={refetch}
-        />
-      )}
-    </YStack>
-  );
-}
-
-function EntryRow({ entry, onDelete }: { entry: WaterEntry; onDelete: () => void }) {
-  return (
-    <Card padding="$4" backgroundColor="$background" borderRadius={0}>
-      <XStack justifyContent="space-between" alignItems="center">
-        <YStack gap="$1">
-          <Text fontSize="$5" fontWeight="600">
-            {entry.amountMl} ml
-          </Text>
-          <Text color="$color10" fontSize="$2">
-            {new Date(entry.consumedAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </Text>
-        </YStack>
-        <Button size="$3" circular chromeless icon={Trash2} onPress={onDelete} />
+        ))}
       </XStack>
-    </Card>
+
+      <XStack gap="$2" alignItems="flex-end">
+        <Field
+          flex={1}
+          label="Custom amount (ml)"
+          value={custom}
+          onChangeText={setCustom}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          placeholder="e.g. 330"
+          onSubmitEditing={logCustom}
+          returnKeyType="done"
+        />
+        <Button size="$4" theme="accent" disabled={addWater.isPending || !custom.trim()} onPress={logCustom}>
+          Add
+        </Button>
+      </XStack>
+
+      <SectionHeader title="Log" />
+      {entries.isLoading ? (
+        <YStack padding="$6" alignItems="center">
+          <Spinner color="$blue10" />
+        </YStack>
+      ) : entries.isError ? (
+        <Card>
+          <ErrorState error={entries.error} onRetry={() => entries.refetch()} what="your entries" />
+        </Card>
+      ) : !entries.data || entries.data.length === 0 ? (
+        <EmptyState icon={GlassWater} title="No water yet" body="Tap one of the amounts above to log a glass." />
+      ) : (
+        <Card paddingVertical="$1" gap={0}>
+          {entries.data.map((entry, i) => (
+            <YStack key={entry.id}>
+              {i > 0 ? <Separator borderColor="$borderColor" /> : null}
+              <EntryRow
+                leading={<IconBadge icon={Droplets} color="blue10" size={32} />}
+                title={`${formatNumber(entry.amountMl)} ml`}
+                subtitle={formatTime(entry.consumedAt, timezone)}
+                onDelete={() => onDelete(entry)}
+                deleteLabel={`Delete ${entry.amountMl} ml entry`}
+              />
+            </YStack>
+          ))}
+        </Card>
+      )}
+    </Screen>
   );
 }

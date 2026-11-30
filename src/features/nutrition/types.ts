@@ -2,6 +2,8 @@ import { ISODateTime, UUID } from '@/api/types';
 
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'drink';
 
+export const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack', 'drink'];
+
 export interface FoodEntry {
   id: UUID;
   name: string;
@@ -41,11 +43,13 @@ export interface FoodEntryPayload {
   consumedAt: ISODateTime;
 }
 
-// A food/drink match from GET /api/v1/nutrition/food-search, used to
-// prepopulate AddFoodScreen's nutrition fields when the user picks a search
-// result instead of typing calories/macros by hand. Mirrors the backend's
-// FoodSearchResult record — macros are nullable since USDA doesn't report
-// every nutrient for every food.
+/**
+ * A match from GET /api/v1/nutrition/food-search. Nutrients are per
+ * `baseServingSize` `baseServingUnit` (always 100 g or 100 ml). When the
+ * product has a label serving (Branded foods), `suggestedServingSize`/`Unit`
+ * carry it so the form can default to it. Macros are nullable since USDA
+ * doesn't report every nutrient for every food.
+ */
 export interface FoodSearchResult {
   sourceId: string;
   name: string;
@@ -60,4 +64,6 @@ export interface FoodSearchResult {
   sugarG: number | null;
   sodiumMg: number | null;
   caffeineMg: number | null;
+  suggestedServingSize: number | null;
+  suggestedServingUnit: string | null;
 }

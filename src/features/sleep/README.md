@@ -1,11 +1,11 @@
 # sleep
 
-Sleep logging (manual for v1). Mirror the `nutrition` feature structure:
+Manual sleep logging against `/api/v1/sleep/entries`.
 
-- `types.ts` — `SleepEntry` with `sleptAt`, `wokeAt`, `quality`, derived `durationMinutes`
-- `api.ts`, `hooks.ts` — CRUD + latest
-- `screens/SleepScreen.tsx` — list of recent sleep sessions with duration + quality
-- `screens/AddSleepScreen.tsx` — bedtime/wake-time pickers
+- `types.ts`, `api.ts`, `hooks.ts`: CRUD, range list, latest (`sleepKeys`)
+- `screens/SleepScreen.tsx`: last night, 7-day bar chart against an 8 h target, 14-day history
+- `screens/AddSleepScreen.tsx`: wake-day chips plus bed/wake time steppers
+  (no native date-picker dependency, so it behaves the same on web). A bedtime
+  later on the clock than the wake time is treated as the evening before.
 
-Later drop: sync from HealthKit (iOS) / Health Connect (Android) — will need
-`react-native-health` and `react-native-health-connect` respectively.
+Later: sync from HealthKit (iOS) / Health Connect (Android).
