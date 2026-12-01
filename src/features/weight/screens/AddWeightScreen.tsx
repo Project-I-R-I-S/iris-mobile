@@ -1,6 +1,6 @@
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { useLayoutEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { Button, Paragraph, Spinner } from 'tamagui';
 
 import { Field } from '@/components/ui/Field';
@@ -11,6 +11,7 @@ import { parseNumber } from '@/utils/format';
 
 import { useCreateWeightEntry, useUpdateWeightEntry } from '../hooks';
 import { WeightEntryPayload } from '../types';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 export function AddWeightScreen() {
   const navigation = useNavigation();
@@ -56,8 +57,8 @@ export function AddWeightScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <FormScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
         <Field
           label="Weight (kg)"
           value={weightKg}
@@ -78,7 +79,7 @@ export function AddWeightScreen() {
         <Button size="$5" theme="accent" borderRadius={999} onPress={onSubmit} disabled={saving} icon={saving ? <Spinner /> : undefined}>
           {saving ? 'Saving…' : editing ? 'Save changes' : 'Log weight'}
         </Button>
-      </ScrollView>
+      </FormScrollView>
     </KeyboardAvoidingView>
   );
 }
