@@ -1,7 +1,7 @@
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { Check, ChevronDown, X } from '@tamagui/lucide-icons';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform } from 'react-native';
 import {
   Adapt,
   Button,
@@ -18,7 +18,7 @@ import {
 
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
-import { Field } from '@/components/ui/Field';
+import { Field, FieldRef } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { RootStackParamList } from '@/navigation/types';
 import { useSelectedDate } from '@/state/DateContext';
@@ -40,6 +40,7 @@ import {
   NUTRIENT_KEYS,
   NutrientKey,
 } from '../types';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 // Mirrored on the backend by UsdaFoodSource.KNOWN_UNITS.
 const SERVING_UNITS = ['g', 'kg', 'mg', 'ml', 'l', 'oz', 'lb', 'cup', 'tbsp', 'tsp', 'piece(s)', 'slice(s)', 'serving', 'katori', 'bowl', 'plate', 'glass'] as const;
@@ -88,6 +89,15 @@ export function AddFoodScreen() {
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: editing ? 'Edit food' : 'Log food' });
+  }, [navigation, editing]);
+
+  // autoFocus fires during the modal's open animation on Android and is lost;
+  // focus the search box once the transition has finished instead.
+  const nameRef = useRef<FieldRef>(null);
+  useEffect(() => {
+    if (editing || Platform.OS === 'web') return;
+    const unsubscribe = navigation.addListener('transitionEnd' as never, () => nameRef.current?.focus());
+    return unsubscribe;
   }, [navigation, editing]);
 
   useEffect(() => {
@@ -234,8 +244,8 @@ export function AddFoodScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {linked ? (
           <Card>
             <XStack alignItems="flex-start" gap="$3">
@@ -280,7 +290,8 @@ export function AddFoodScreen() {
                 if (!editing) setQuery(text);
               }}
               placeholder="e.g. dal makhani, 2 roti, Parle-G"
-              autoFocus={!editing}
+              ref={nameRef}
+              autoFocus={!editing && Platform.OS === 'web'}
               returnKeyType="search"
             />
             {showResults ? (
@@ -329,8 +340,15 @@ export function AddFoodScreen() {
               <Field label="Caffeine (mg)" value={values.caffeineMg} onChangeText={(t) => setValues((v) => ({ ...v, caffeineMg: t }))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
               {!editing ? (
                 <XStack alignItems="center" gap="$3" paddingTop="$1">
-                  <Switch size="$3" checked={saveToMyFoods} onCheckedChange={setSaveToMyFoods} aria-label="Save to My foods">
-                    <Switch.Thumb animation="quick" />
+                  <Switch
+                    size="$3"
+                    checked={saveToMyFoods}
+                    onCheckedChange={setSaveToMyFoods}
+                    backgroundColor={saveToMyFoods ? '$green9' : '$color5'}
+                    borderColor={saveToMyFoods ? '$green9' : '$borderColor'}
+                    aria-label="Save to My foods"
+                  >
+                    <Switch.Thumb animation="quick" backgroundColor="white" />
                   </Switch>
                   <YStack flex={1}>
                     <Text fontWeight="600">Save to My foods</Text>
@@ -368,7 +386,7 @@ export function AddFoodScreen() {
         <Button size="$5" theme="accent" borderRadius={999} onPress={onSubmit} disabled={saving} icon={saving ? <Spinner /> : undefined}>
           {saving ? 'Saving…' : editing ? 'Save changes' : 'Log food'}
         </Button>
-      </ScrollView>
+      </FormScrollView>
     </KeyboardAvoidingView>
   );
 }

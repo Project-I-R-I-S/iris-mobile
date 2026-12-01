@@ -1,7 +1,7 @@
 import { Globe, LogOut } from '@tamagui/lucide-icons';
 import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { Button, Paragraph, Spinner, Text, XStack, YStack } from 'tamagui';
 
 import { useAuth } from '@/auth/AuthContext';
@@ -16,6 +16,7 @@ import { parseNumber } from '@/utils/format';
 
 import { useUpdateUser } from '../hooks';
 import { UpdateUserPayload } from '../types';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 type Form = {
   displayName: string;
@@ -110,8 +111,8 @@ export function SettingsScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <FormScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <SectionHeader title="Profile" />
         <Card>
           <YStack gap="$1">
@@ -203,7 +204,7 @@ export function SettingsScreen() {
             I.R.I.S {Constants.expoConfig?.version ?? ''}
           </Text>
         </XStack>
-      </ScrollView>
+      </FormScrollView>
     </KeyboardAvoidingView>
   );
 }

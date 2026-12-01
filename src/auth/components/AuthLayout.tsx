@@ -1,14 +1,15 @@
 import { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { H2, Paragraph, YStack } from 'tamagui';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 /** Shared frame for the sign-in/sign-up screens: centred column, keyboard-safe. */
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <FormScrollView
         contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
@@ -22,7 +23,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
           </YStack>
           {children}
         </YStack>
-      </ScrollView>
+      </FormScrollView>
     </KeyboardAvoidingView>
   );
 }

@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ChefHat, CookingPot } from '@tamagui/lucide-icons';
-import { ScrollView } from 'react-native';
+
 import { Button, Paragraph, Separator, Spinner, YStack } from 'tamagui';
 
 import { Card } from '@/components/ui/Card';
@@ -16,10 +16,13 @@ import { formatNumber } from '@/utils/format';
 
 import { useCustomFoods, useDeleteCustomFood } from '../hooks';
 import { CustomFood } from '../types';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 function describe(f: CustomFood): string {
   if (f.ingredients?.length) {
-    return `Recipe · ${f.ingredients.length} ingredients · ${f.servings ?? 1} serving${(f.servings ?? 1) === 1 ? '' : 's'}`;
+    const n = f.ingredients.length;
+    const servings = f.servings ?? 1;
+    return `Recipe · ${n} ingredient${n === 1 ? '' : 's'} · ${servings} serving${servings === 1 ? '' : 's'}`;
   }
   return `per ${formatNumber(Number(f.basisAmount), 1)} ${f.basisUnit}`;
 }
@@ -39,7 +42,7 @@ export function MyFoodsScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}>
+    <FormScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}>
       <Paragraph color="$color10">
         Your own foods and recipes come first in search, ahead of the Indian, packaged and USDA databases.
       </Paragraph>
@@ -77,6 +80,6 @@ export function MyFoodsScreen() {
           ))}
         </Card>
       )}
-    </ScrollView>
+    </FormScrollView>
   );
 }

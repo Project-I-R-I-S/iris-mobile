@@ -1,7 +1,7 @@
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { Bed, Minus, Plus, Sunrise } from '@tamagui/lucide-icons';
 import { ComponentType, useLayoutEffect, useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { Button, Label, Paragraph, Spinner, Text, XStack, YStack } from 'tamagui';
 
 import { Card } from '@/components/ui/Card';
@@ -23,6 +23,7 @@ import { getErrorMessage } from '@/utils/errors';
 
 import { useCreateSleepEntry, useUpdateSleepEntry } from '../hooks';
 import { QUALITY_LABELS } from '../types';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 const STEP = 15;
 
@@ -83,7 +84,8 @@ export function AddSleepScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+    <FormScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
       <YStack gap="$2">
         <Label size="$3" color="$color10" lineHeight="$3">
           Woke up
@@ -128,7 +130,8 @@ export function AddSleepScreen() {
       <Button size="$5" theme="accent" borderRadius={999} onPress={onSubmit} disabled={saving} icon={saving ? <Spinner /> : undefined}>
         {saving ? 'Saving…' : editing ? 'Save changes' : 'Log sleep'}
       </Button>
-    </ScrollView>
+    </FormScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
