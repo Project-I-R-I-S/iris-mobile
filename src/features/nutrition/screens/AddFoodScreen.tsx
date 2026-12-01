@@ -1,7 +1,7 @@
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { Check, ChevronDown, X } from '@tamagui/lucide-icons';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { KeyboardAvoidingView, Platform } from 'react-native';
 import {
   Adapt,
   Button,
@@ -40,6 +40,7 @@ import {
   NUTRIENT_KEYS,
   NutrientKey,
 } from '../types';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 // Mirrored on the backend by UsdaFoodSource.KNOWN_UNITS.
 const SERVING_UNITS = ['g', 'kg', 'mg', 'ml', 'l', 'oz', 'lb', 'cup', 'tbsp', 'tsp', 'piece(s)', 'slice(s)', 'serving', 'katori', 'bowl', 'plate', 'glass'] as const;
@@ -243,8 +244,8 @@ export function AddFoodScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <FormScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {linked ? (
           <Card>
             <XStack alignItems="flex-start" gap="$3">
@@ -385,7 +386,7 @@ export function AddFoodScreen() {
         <Button size="$5" theme="accent" borderRadius={999} onPress={onSubmit} disabled={saving} icon={saving ? <Spinner /> : undefined}>
           {saving ? 'Saving…' : editing ? 'Save changes' : 'Log food'}
         </Button>
-      </ScrollView>
+      </FormScrollView>
     </KeyboardAvoidingView>
   );
 }

@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { Minus, Plus, Trash2 } from '@tamagui/lucide-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native';
 import { Button, Input, Paragraph, Separator, Spinner, Text, XStack, YStack } from 'tamagui';
 
 import { Card } from '@/components/ui/Card';
@@ -16,6 +16,7 @@ import { SourceBadge } from '../components/SourceBadge';
 import { useCreateCustomFood, useFoodSearch } from '../hooks';
 import { round } from '../portions';
 import { FoodSearchResult, NUTRIENT_KEYS, NutrientKey, RecipeIngredient } from '../types';
+import { FormScrollView } from '@/components/ui/FormScrollView';
 
 interface Line {
   key: string;
@@ -100,8 +101,8 @@ export function RecipeBuilderScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <FormScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <Field label="Recipe name" value={name} onChangeText={setName} placeholder="e.g. Mom's rajma" maxLength={255} />
 
         <XStack gap="$3" alignItems="flex-end">
@@ -193,7 +194,7 @@ export function RecipeBuilderScreen() {
         <Button size="$5" theme="accent" borderRadius={999} onPress={onSave} disabled={save.isPending} icon={save.isPending ? <Spinner /> : undefined}>
           {save.isPending ? 'Saving…' : 'Save recipe'}
         </Button>
-      </ScrollView>
+      </FormScrollView>
     </KeyboardAvoidingView>
   );
 }
