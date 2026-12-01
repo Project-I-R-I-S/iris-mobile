@@ -1,7 +1,8 @@
-import { ComponentProps } from 'react';
+import { ComponentProps, ComponentRef, forwardRef } from 'react';
 import { Input, Label, Paragraph, YStack } from 'tamagui';
 
 type InputProps = ComponentProps<typeof Input>;
+export type FieldRef = ComponentRef<typeof Input>;
 
 interface FieldProps extends InputProps {
   label: string;
@@ -10,7 +11,7 @@ interface FieldProps extends InputProps {
 }
 
 /** Labelled input with optional hint/error, so every form lines up the same way. */
-export function Field({ label, hint, error, id, ...inputProps }: FieldProps) {
+export const Field = forwardRef<FieldRef, FieldProps>(function Field({ label, hint, error, id, ...inputProps }, ref) {
   const inputId = id ?? label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   return (
     <YStack gap="$1.5" flex={inputProps.flex}>
@@ -18,6 +19,7 @@ export function Field({ label, hint, error, id, ...inputProps }: FieldProps) {
         {label}
       </Label>
       <Input
+        ref={ref}
         id={inputId}
         size="$4"
         borderColor={error ? '$red8' : '$borderColor'}
@@ -36,4 +38,4 @@ export function Field({ label, hint, error, id, ...inputProps }: FieldProps) {
       ) : null}
     </YStack>
   );
-}
+});
