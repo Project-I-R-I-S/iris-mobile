@@ -25,6 +25,7 @@ type Form = {
   dailyCalorieGoal: string;
   dailyWaterGoalMl: string;
   dailyCaffeineLimitMg: string;
+  dailyFiberGoalG: string;
 };
 type Errors = Partial<Record<keyof Form, string>>;
 
@@ -43,6 +44,7 @@ export function SettingsScreen() {
     dailyCalorieGoal: str(user?.dailyCalorieGoal),
     dailyWaterGoalMl: str(user?.dailyWaterGoalMl),
     dailyCaffeineLimitMg: str(user?.dailyCaffeineLimitMg),
+    dailyFiberGoalG: str(user?.dailyFiberGoalG ?? 30),
   });
   const [form, setForm] = useState<Form>(fromUser);
   const [errors, setErrors] = useState<Errors>({});
@@ -85,6 +87,8 @@ export function SettingsScreen() {
     if (water !== undefined && Math.round(water) !== user?.dailyWaterGoalMl) payload.dailyWaterGoalMl = Math.round(water);
     const caf = int('dailyCaffeineLimitMg', 1, 2000, 'Caffeine limit');
     if (caf !== undefined && Math.round(caf) !== user?.dailyCaffeineLimitMg) payload.dailyCaffeineLimitMg = Math.round(caf);
+    const fiber = int('dailyFiberGoalG', 5, 200, 'Fibre goal');
+    if (fiber !== undefined && Math.round(fiber) !== user?.dailyFiberGoalG) payload.dailyFiberGoalG = Math.round(fiber);
 
     setErrors(next);
     return Object.keys(next).length ? null : payload;
@@ -153,6 +157,15 @@ export function SettingsScreen() {
             inputMode="numeric"
             hint="400 mg is the common guideline for adults"
             error={errors.dailyCaffeineLimitMg}
+          />
+          <Field
+            label="Fibre (g)"
+            value={form.dailyFiberGoalG}
+            onChangeText={set('dailyFiberGoalG')}
+            keyboardType="number-pad"
+            inputMode="numeric"
+            hint="25 to 40 g a day is the usual recommendation for adults"
+            error={errors.dailyFiberGoalG}
           />
         </Card>
 

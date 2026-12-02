@@ -44,7 +44,7 @@ export interface FoodEntryPayload {
 }
 
 /** Where a search result came from, in priority order. */
-export type FoodSource = 'custom' | 'indb' | 'off' | 'usda';
+export type FoodSource = 'custom' | 'dish' | 'core' | 'indb' | 'off' | 'usda';
 
 /** A named amount of a food in its `baseServingUnit`, e.g. { label: '1 katori (150 g)', amount: 150 }. */
 export interface FoodPortion {
@@ -77,10 +77,35 @@ export interface FoodSearchResult {
   suggestedServingUnit: string | null;
   source: FoodSource;
   portions: FoodPortion[];
+  /** Dishes only: the adjustable ingredients of one serving; the nutrients above are their sum. */
+  ingredients?: DishIngredient[] | null;
+}
+
+/**
+ * One adjustable ingredient of a dish: `qty` (default) of `unit` ("egg", "tsp",
+ * or "g"), where one unit weighs `unitGrams`. Nutrients are per 100 g.
+ */
+export interface DishIngredient {
+  code: string;
+  name: string;
+  qty: number;
+  unit: string;
+  unitGrams: number;
+  step: number;
+  calories: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  fiberG: number | null;
+  sugarG: number | null;
+  sodiumMg: number | null;
+  caffeineMg: number | null;
 }
 
 export const SOURCE_LABELS: Record<FoodSource, string> = {
   custom: 'My food',
+  dish: 'Adjustable',
+  core: 'Basic · USDA',
   indb: 'Indian',
   off: 'Packaged',
   usda: 'USDA',

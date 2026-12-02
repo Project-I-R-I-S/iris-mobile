@@ -5,10 +5,11 @@ export interface DailyTotals {
   protein: number;
   carbs: number;
   fat: number;
+  fiber: number;
   caffeine: number;
 }
 
-export const EMPTY_TOTALS: DailyTotals = { calories: 0, protein: 0, carbs: 0, fat: 0, caffeine: 0 };
+export const EMPTY_TOTALS: DailyTotals = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, caffeine: 0 };
 
 /** BigDecimals arrive as JSON numbers, but Number() guards against string-encoded values. */
 export function sumTotals(entries: FoodEntry[] | undefined): DailyTotals {
@@ -19,6 +20,7 @@ export function sumTotals(entries: FoodEntry[] | undefined): DailyTotals {
       protein: acc.protein + Number(e.proteinG ?? 0),
       carbs: acc.carbs + Number(e.carbsG ?? 0),
       fat: acc.fat + Number(e.fatG ?? 0),
+      fiber: acc.fiber + Number(e.fiberG ?? 0),
       caffeine: acc.caffeine + Number(e.caffeineMg ?? 0),
     }),
     EMPTY_TOTALS,

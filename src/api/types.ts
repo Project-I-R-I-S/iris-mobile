@@ -16,6 +16,7 @@ export interface User {
   dailyWaterGoalMl: number;
   dailyCalorieGoal: number | null;
   dailyCaffeineLimitMg: number;
+  dailyFiberGoalG: number;
   emailVerified: boolean;
 }
 

@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Coffee, Droplets, Globe, Moon, Plus, Scale, Settings, Utensils } from '@tamagui/lucide-icons';
+import { Coffee, Droplets, Globe, Moon, Plus, Scale, Settings, Utensils, Wheat } from '@tamagui/lucide-icons';
 import { ReactNode, useState } from 'react';
 import { Button, Paragraph, Spinner, Text, XStack, YStack } from 'tamagui';
 
@@ -52,6 +52,7 @@ export function DashboardScreen() {
   const totals = sumTotals(food.data);
   const calorieGoal = user?.dailyCalorieGoal ?? null;
   const caffeineLimit = user?.dailyCaffeineLimitMg ?? 400;
+  const fiberGoal = user?.dailyFiberGoalG ?? 30;
   const lastNight = sleep.data?.[0] ?? null;
   const latest = weight.data ?? null;
 
@@ -147,6 +148,20 @@ export function DashboardScreen() {
           <Macro label="Carbs" grams={totals.carbs} color="yellow10" total={totals.protein + totals.carbs + totals.fat} />
           <Macro label="Fat" grams={totals.fat} color="purple10" total={totals.protein + totals.carbs + totals.fat} />
         </XStack>
+        <YStack gap="$2">
+          <XStack justifyContent="space-between" alignItems="center">
+            <XStack gap="$2" alignItems="center">
+              <Wheat size={16} color="$color10" />
+              <Text color="$color10" fontSize="$3">
+                Fibre
+              </Text>
+            </XStack>
+            <Text fontSize="$3" fontWeight="600" fontVariant={['tabular-nums']}>
+              {formatNumber(totals.fiber)} / {formatNumber(fiberGoal)} g
+            </Text>
+          </XStack>
+          <ProgressBar progress={totals.fiber / fiberGoal} color={totals.fiber >= fiberGoal ? 'green10' : 'green9'} />
+        </YStack>
         <YStack gap="$2">
           <XStack justifyContent="space-between" alignItems="center">
             <XStack gap="$2" alignItems="center">
