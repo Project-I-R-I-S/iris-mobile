@@ -4,6 +4,8 @@ import { FoodSource, SOURCE_LABELS } from '../types';
 
 const COLORS: Record<FoodSource, string> = {
   custom: 'green',
+  dish: 'purple',
+  core: 'teal',
   indb: 'orange',
   off: 'blue',
   usda: 'gray',

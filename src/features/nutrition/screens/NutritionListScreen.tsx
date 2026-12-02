@@ -82,6 +82,7 @@ export function NutritionListScreen() {
           <MacroStat label="Protein" value={totals.protein} unit="g" />
           <MacroStat label="Carbs" value={totals.carbs} unit="g" />
           <MacroStat label="Fat" value={totals.fat} unit="g" />
+          <MacroStat label="Fibre" value={totals.fiber} unit="g" />
           <MacroStat label="Caffeine" value={totals.caffeine} unit="mg" />
         </XStack>
       </Card>
@@ -119,7 +120,7 @@ export function NutritionListScreen() {
                     title={entry.name}
                     subtitle={`${formatNumber(Number(entry.servingSize), 1)} ${entry.servingUnit} · ${formatTime(entry.consumedAt, timezone)}`}
                     value={`${formatNumber(Number(entry.calories))} kcal`}
-                    valueCaption={`P ${formatNumber(Number(entry.proteinG))} · C ${formatNumber(Number(entry.carbsG))} · F ${formatNumber(Number(entry.fatG))}`}
+                    valueCaption={`P ${formatNumber(Number(entry.proteinG))} · C ${formatNumber(Number(entry.carbsG))} · F ${formatNumber(Number(entry.fatG))} · Fb ${formatNumber(Number(entry.fiberG))}`}
                     onPress={() => navigation.navigate('AddFood', { entry })}
                     onDelete={() => onDelete(entry)}
                     deleteLabel={`Delete ${entry.name}`}

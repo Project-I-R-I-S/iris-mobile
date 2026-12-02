@@ -7,4 +7,5 @@ export interface UpdateUserPayload {
   dailyWaterGoalMl?: number;
   dailyCalorieGoal?: number;
   dailyCaffeineLimitMg?: number;
+  dailyFiberGoalG?: number;
 }

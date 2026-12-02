@@ -27,9 +27,11 @@ import { getErrorMessage } from '@/utils/errors';
 import { capitalize, formatNumber, parseNumber } from '@/utils/format';
 
 import { FoodSearchResults } from '../components/FoodSearchResults';
+import { IngredientEditor } from '../components/IngredientEditor';
 import { PortionChoice, PortionPicker } from '../components/PortionPicker';
 import { SourceBadge } from '../components/SourceBadge';
 import { useCreateCustomFood, useCreateFoodEntry, useFoodSearch, useUpdateFoodEntry } from '../hooks';
+import { ingredientNotes, ingredientSummary, toRecipeIngredients, withQuantities } from '../dish';
 import { round, scaleNutrients, servingForLog } from '../portions';
 import { mealForHour } from '../totals';
 import {
@@ -86,6 +88,9 @@ export function AddFoodScreen() {
   const [choice, setChoice] = useState<PortionChoice>({ kind: 'portion', index: 0 });
   const [quantity, setQuantity] = useState(1);
   const [amountText, setAmountText] = useState('');
+  // Dishes: quantity of each ingredient in one serving (eggs, tsp oil...).
+  const [qtys, setQtys] = useState<number[]>([]);
+  const dishIngredients = linked?.ingredients?.length ? linked.ingredients : null;
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: editing ? 'Edit food' : 'Log food' });
@@ -120,7 +125,8 @@ export function AddFoodScreen() {
     return p ? p.amount * quantity : null;
   }, [linked, choice, quantity, amountText]);
 
-  const linkedNutrients = linked && linkedAmount != null ? scaleNutrients(linked, linkedAmount) : null;
+  const effective = useMemo(() => (linked ? withQuantities(linked, qtys) : null), [linked, qtys]);
+  const linkedNutrients = effective && linkedAmount != null ? scaleNutrients(effective, linkedAmount) : null;
 
   // Drinks measured in ml count towards water unless the user typed a value.
   useEffect(() => {
@@ -134,6 +140,8 @@ export function AddFoodScreen() {
     setChoice({ kind: 'portion', index: 0 });
     setQuantity(1);
     setAmountText(String(result.portions[0]?.amount ?? result.baseServingSize));
+    setQtys(result.ingredients?.map((i) => Number(i.qty)) ?? []);
+    setSaveToMyFoods(false);
     setQuery('');
     setDebouncedQuery('');
   }
@@ -162,8 +170,9 @@ export function AddFoodScreen() {
       if (linkedAmount == null || !linkedNutrients) return setError('Choose how much you had.');
       const s = servingForLog(linked, choice.kind === 'portion' ? linked.portions[choice.index] : null, quantity, linkedAmount);
       const n = (k: NutrientKey) => (linkedNutrients[k] == null ? undefined : round(linkedNutrients[k]!, 2));
+      const summary = dishIngredients ? ingredientSummary(dishIngredients, qtys) : '';
       payload = {
-        name: name.trim(),
+        name: (summary ? `${name.trim()} (${summary})` : name.trim()).slice(0, 255),
         brand: linked.brand ?? undefined,
         mealType,
         servingSize: s.servingSize,
@@ -177,6 +186,7 @@ export function AddFoodScreen() {
         sodiumMg: n('sodiumMg'),
         caffeineMg: n('caffeineMg'),
         fluidMl: fluidValue,
+        notes: dishIngredients ? ingredientNotes(dishIngredients, qtys) || undefined : undefined,
         consumedAt: instantForDate(date, timezone).toISOString(),
       };
     } else {
@@ -216,7 +226,18 @@ export function AddFoodScreen() {
         toast('Entry updated');
       } else {
         await create.mutateAsync(payload);
-        if (!linked && saveToMyFoods) {
+        if (dishIngredients && saveToMyFoods) {
+          // Save this version of the dish (e.g. 3 eggs, 2 tsp oil) as a recipe of one serving.
+          await saveCustom
+            .mutateAsync({
+              name: payload.name,
+              ingredients: toRecipeIngredients(dishIngredients, qtys),
+              servings: 1,
+              servingLabel: (linked?.portions[0]?.label ?? 'serving').replace(/^1 /, '').slice(0, 64),
+            })
+            .then(() => toast(`Logged and saved "${payload.name}" to My foods`))
+            .catch((err) => toast(getErrorMessage(err, 'Logged, but saving to My foods failed'), 'error'));
+        } else if (!linked && saveToMyFoods) {
           // Save what was typed as a reusable food: these values are for this serving.
           await saveCustom
             .mutateAsync({
@@ -227,6 +248,7 @@ export function AddFoodScreen() {
               proteinG: payload.proteinG,
               carbsG: payload.carbsG,
               fatG: payload.fatG,
+              fiberG: payload.fiberG,
               caffeineMg: payload.caffeineMg,
               servingLabel: `${payload.servingSize} ${payload.servingUnit}`.slice(0, 64),
               servingAmount: payload.servingSize,
@@ -264,9 +286,17 @@ export function AddFoodScreen() {
               </YStack>
               <Button size="$2" circular chromeless icon={X} onPress={unlink} aria-label="Edit values by hand" />
             </XStack>
+            {dishIngredients ? (
+              <IngredientEditor
+                ingredients={dishIngredients}
+                qtys={qtys}
+                onChange={(i, q) => setQtys((prev) => prev.map((v, j) => (j === i ? q : v)))}
+                onReset={() => setQtys(dishIngredients.map((ing) => Number(ing.qty)))}
+              />
+            ) : null}
             <YStack gap="$2">
               <Text color="$color10" fontSize="$3">
-                How much?
+                {dishIngredients ? 'How many servings?' : 'How much?'}
               </Text>
               <PortionPicker
                 result={linked}
@@ -279,6 +309,13 @@ export function AddFoodScreen() {
               />
             </YStack>
             <NutritionSummary nutrients={linkedNutrients} />
+            {dishIngredients && !editing ? (
+              <SaveToMyFoodsToggle
+                checked={saveToMyFoods}
+                onChange={setSaveToMyFoods}
+                caption="Keep this version, with your amounts, for next time."
+              />
+            ) : null}
           </Card>
         ) : (
           <YStack gap="$2">
@@ -337,26 +374,16 @@ export function AddFoodScreen() {
                 <Field flex={1} label="Carbs (g)" value={values.carbsG} onChangeText={(t) => setValues((v) => ({ ...v, carbsG: t }))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
                 <Field flex={1} label="Fat (g)" value={values.fatG} onChangeText={(t) => setValues((v) => ({ ...v, fatG: t }))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
               </XStack>
-              <Field label="Caffeine (mg)" value={values.caffeineMg} onChangeText={(t) => setValues((v) => ({ ...v, caffeineMg: t }))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
+              <XStack gap="$3">
+                <Field flex={1} label="Fibre (g)" value={values.fiberG} onChangeText={(t) => setValues((v) => ({ ...v, fiberG: t }))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
+                <Field flex={1} label="Caffeine (mg)" value={values.caffeineMg} onChangeText={(t) => setValues((v) => ({ ...v, caffeineMg: t }))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0" />
+              </XStack>
               {!editing ? (
-                <XStack alignItems="center" gap="$3" paddingTop="$1">
-                  <Switch
-                    size="$3"
-                    checked={saveToMyFoods}
-                    onCheckedChange={setSaveToMyFoods}
-                    backgroundColor={saveToMyFoods ? '$green9' : '$color5'}
-                    borderColor={saveToMyFoods ? '$green9' : '$borderColor'}
-                    aria-label="Save to My foods"
-                  >
-                    <Switch.Thumb animation="quick" backgroundColor="white" />
-                  </Switch>
-                  <YStack flex={1}>
-                    <Text fontWeight="600">Save to My foods</Text>
-                    <Paragraph size="$2" color="$color10">
-                      Next time it shows up first when you search.
-                    </Paragraph>
-                  </YStack>
-                </XStack>
+                <SaveToMyFoodsToggle
+                  checked={saveToMyFoods}
+                  onChange={setSaveToMyFoods}
+                  caption="Next time it shows up first when you search."
+                />
               ) : null}
             </Card>
           </>
@@ -391,6 +418,29 @@ export function AddFoodScreen() {
   );
 }
 
+function SaveToMyFoodsToggle({ checked, onChange, caption }: { checked: boolean; onChange: (v: boolean) => void; caption: string }) {
+  return (
+    <XStack alignItems="center" gap="$3" paddingTop="$1">
+      <Switch
+        size="$3"
+        checked={checked}
+        onCheckedChange={onChange}
+        backgroundColor={checked ? '$green9' : '$color5'}
+        borderColor={checked ? '$green9' : '$borderColor'}
+        aria-label="Save to My foods"
+      >
+        <Switch.Thumb animation="quick" backgroundColor="white" />
+      </Switch>
+      <YStack flex={1}>
+        <Text fontWeight="600">Save to My foods</Text>
+        <Paragraph size="$2" color="$color10">
+          {caption}
+        </Paragraph>
+      </YStack>
+    </XStack>
+  );
+}
+
 function NutritionSummary({ nutrients }: { nutrients: Record<NutrientKey, number | null> | null }) {
   const v = (k: NutrientKey) => (nutrients?.[k] == null ? '–' : formatNumber(nutrients[k]!, k === 'calories' ? 0 : 1));
   return (
@@ -401,6 +451,7 @@ function NutritionSummary({ nutrients }: { nutrients: Record<NutrientKey, number
           ['proteinG', 'Protein'],
           ['carbsG', 'Carbs'],
           ['fatG', 'Fat'],
+          ['fiberG', 'Fibre'],
         ] as const
       ).map(([k, label]) => (
         <YStack key={k} alignItems="center" flex={1}>
